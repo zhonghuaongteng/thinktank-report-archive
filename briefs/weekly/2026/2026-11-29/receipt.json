@@ -1,0 +1,17 @@
+{
+  "issue_date": "2026-11-29",
+  "window": "2026-11-23/2026-11-29 (backfill from 2026-11-16)",
+  "features": ["airr", "quantum", "biodata", "phd", "grads"],
+  "brief_count": 11,
+  "searches": {
+    "local_audit": "completed, 51 institutions, 559 candidates; zero-candidate: nesta (rerun still zero); raeng zero in main run, 10 on rerun",
+    "gpt_sweep": "completed (29 in-window + 5 backfill leads)",
+    "gemini_radar": "completed (25 leads; 2 URLs wrong and corrected, 1 fabricated URL dropped, STEF 50bn claim unsupported)"
+  },
+  "selection_review": "gemini completed; 4 briefs dropped, 3 items added (NISTEP feature, JST-CRDS brief, GAO brief), '6 features minimum' rejected as obsolete rule",
+  "factcheck": {"gpt": "completed, 22 issues, 21 adopted", "gemini": "completed, 11 issues, 9 adopted, 1 corrected against source, 1 rejected"},
+  "comics": "20 panels by Gemini (gen_panel.sh), all reviewed, no redraw needed",
+  "blocked_sources": ["oecd.org (cloudflare, also in browser)", "cepr.org (cloudflare)", "royalsociety.org and leopoldina.org (WAF 403)", "cetas.turing.ac.uk (cloudflare)", "rand.org pubs (403 for curl)", "nber full-text PDF 403", "dealroom full reports gated"],
+  "zero_candidate_sources": ["nesta"],
+  "wechat_draft": "draft_saved_readback_verified, 6 articles, not sent"
+}
