@@ -1,11 +1,12 @@
-"""把一期周报正文（Markdown）渲染成电脑版格式的自包含网页（手机上也能读）。
+"""把一期周报正文（Markdown）渲染成电脑版格式的自包含网页。
 
 用法：uv run python scripts/weekly/render_issue.py <issue.md> <输出目录>
 
-正文约定（见 briefs/weekly/2026/2026-11-25 样刊）：
+正文约定（见 briefs/weekly/2026/2026-11-29 样刊）：
 - 首行 `# 标题`，第二段为刊期说明；随后可有 `<div class="lead">` 导语块。
 - `## 本周要点` 下的列表渲染为“值得细读的发现”；`## 重点解读` 下每个 `### 标题 {#锚点}` 为一篇，
-  可含 `<div class="comic">` 四格插画（图片路径相对正文所在目录）和 `<div class="abstract">` 摘要导读；
+  必须有且只有一个 `<div class="explain">` 图解（一句白话结论、一张带标注的手绘图解、两三条要点；
+  图片路径相对正文所在目录），可含 `<div class="abstract">` 摘要导读；
   `## 简讯` 下用 `###` 分组。
 本地图片以内嵌方式写入网页，附件脱离目录也能完整显示。
 """
@@ -28,7 +29,7 @@ main{max-width:760px;margin:28px auto;background:#fff;box-shadow:0 18px 48px rgb
 .brandbar{display:flex;height:7px}.brandbar span:nth-child(1){flex:4;background:#1f5f8b}
 .brandbar span:nth-child(2){flex:2;background:#b84c3d}.brandbar span:nth-child(3){flex:3;background:#4f7d5a}
 .inner{padding:0 40px}
-h1,h2,h3,.lead-title,.comic-title{font-family:"Source Han Serif SC","Noto Serif CJK SC","SimSun",serif}
+h1,h2,h3,.lead-title,.explain-say{font-family:"Source Han Serif SC","Noto Serif CJK SC","SimSun",serif}
 .kicker{letter-spacing:.32em;font-size:12px;color:#b84c3d;font-weight:700;margin:26px 0 8px}
 h1{font-size:34px;line-height:1.25;color:#14456e;margin:0 0 12px}
 .issue-meta{color:#5f6b75;font-size:14px;border-top:1.5px solid #172026;border-bottom:1px solid #c7d0d8;padding:9px 0;margin:0 0 18px}
@@ -50,13 +51,16 @@ a{color:#14456e;text-decoration:none}a:hover{text-decoration:underline}
 .counter{font-size:12px;color:#8a96a0}
 .topic h3{font-size:23px;line-height:1.4;color:#14456e;margin:6px 0 4px}
 .meta{color:#5f6b75;font-size:13px;margin:0 0 14px}
-.comic{background:#f8f5ee;border:1px solid #e6dfd0;border-top:5px solid #176b70;border-radius:3px;padding:12px 16px 8px;margin:14px 0}
-.comic-title{font-size:19px;font-weight:700;color:#173448;margin:0 0 10px}
-.panels{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.panels figure{margin:0;background:#fffdf8;border:1px solid #ddd6c6}
-.panels img{width:100%;display:block;aspect-ratio:3/2;object-fit:cover}
-.panels figcaption{font-size:13.5px;line-height:1.6;padding:6px 8px 8px;color:#2b3a44;margin:0}
-.comic-src{font-size:12px;color:#6f7a83;margin:8px 0 0}
+.explain{background:#f8f5ee;border:1px solid #e6dfd0;border-top:5px solid #176b70;border-radius:3px;padding:16px 18px 12px;margin:14px 0}
+.explain .explain-say{font-size:23px;line-height:1.4;font-weight:700;color:#173448;margin:0 0 10px}
+.explain figure{margin:0;border:1px solid #ddd6c6}
+.explain img{width:100%;display:block}
+.explain ul{list-style:none;padding:0;margin:0;counter-reset:pt}
+.explain li{position:relative;padding-left:40px;margin-top:10px;line-height:1.6;counter-increment:pt}
+.explain li::before{content:counter(pt);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;background:#173448;color:#fff;font:700 16px/28px sans-serif;text-align:center}
+.explain li.no::before{content:"✕";background:#b84c3d}
+.explain li.yes::before{content:"✓";background:#176b70}
+.explain .explain-src{font-size:12px;color:#6f7a83;margin:12px 0 0}
 .abstract{background:#173f63;color:#fff;border-radius:3px;padding:12px 18px;margin:14px 0 18px}
 .abstract span{display:block;font-size:12px;letter-spacing:.2em;color:#b9cde0;margin-bottom:2px}
 .abstract p{margin:0;font-weight:700;line-height:1.75}
@@ -69,12 +73,10 @@ figcaption{font-size:12.5px;color:#5f6b75;line-height:1.6;margin-top:6px}
 .briefs p{margin:10px 0;padding-left:12px;border-left:2px solid #d8e0e7}
 .briefs p strong{color:#b84c3d}
 span.meta{display:block;margin:2px 0}
-@media (max-width:760px){main{margin:0;box-shadow:none}.inner{padding:0 18px}h1{font-size:28px}
-.panels{grid-template-columns:1fr}.nav ol{columns:1}}
 """
 
 PAGE = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{css}</style></head>
+<title>{title}</title><style>{css}</style></head>
 <body><main><div class="brandbar"><span></span><span></span><span></span></div><div class="inner">{body}</div></main></body></html>"""
 
 
@@ -90,6 +92,40 @@ def embed(soup: BeautifulSoup, base: Path) -> None:
         path = (base / src).resolve()
         mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
         img["src"] = f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+SAY_MAX, POINT_MAX = 30, 50
+
+
+def check_explainer(title: str, wrap) -> None:
+    """每篇重点的图解要让人一眼看懂：一句白话结论、一张图、两三条短要点。不合格就停下并说明怎么改。"""
+    def fail(why: str):
+        raise SystemExit(f"重点《{title}》的图解不合格：{why}\n"
+                         '写法：<div class="explain"><p class="explain-say">一句白话结论</p>'
+                         '<figure><img src="explain/<锚点>.jpg" alt="画面说明"></figure>'
+                         '<ul><li><strong>要点。</strong>一句话。</li><li>……</li></ul>'
+                         '<p class="explain-src">机构 · 日期</p></div>（见 docs/weekly_sop.md“图解”）')
+    if wrap.select("div.comic"):
+        fail('还在用已取消的四格插画 <div class="comic">，改成一个 <div class="explain">。')
+    blocks = wrap.select("div.explain")
+    if len(blocks) != 1:
+        fail(f'应有且只有一个 <div class="explain">，现在有 {len(blocks)} 个。')
+    box = blocks[0]
+    say = box.select_one("p.explain-say")
+    say_text = say.get_text(strip=True) if say else ""
+    if not say_text:
+        fail('缺少白话结论 <p class="explain-say">。')
+    if len(say_text) > SAY_MAX:
+        fail(f"白话结论有 {len(say_text)} 字，超过 {SAY_MAX} 字；只说一个结论，去掉术语和限定语。")
+    if len(box.find_all("img")) != 1:
+        fail(f"应只配一张图解，现在有 {len(box.find_all('img'))} 张。")
+    points = box.select("ul > li")
+    if not 2 <= len(points) <= 3:
+        fail(f"要点应为两至三条，现在有 {len(points)} 条。")
+    for li in points:
+        text = li.get_text(strip=True)
+        if len(text) > POINT_MAX:
+            fail(f"要点“{text[:12]}…”有 {len(text)} 字，超过 {POINT_MAX} 字；一条只说一件事。")
 
 
 def section_after(h2) -> list:
@@ -154,6 +190,7 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
                 for fig in wrap.find_all("figure"):
                     if fig.find("svg"):
                         fig["class"] = ["chart"]
+                check_explainer(h3.get_text(strip=True), wrap)
                 features.append((wrap["id"], h3.get_text(strip=True)))
         elif name.startswith("简讯"):
             box = new(soup, "section", "briefs", id=h2.get("id", "briefs"))

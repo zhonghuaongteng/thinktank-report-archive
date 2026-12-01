@@ -67,7 +67,7 @@ def first_source(body: str) -> tuple[str, list[str]]:
     return (origin.group(1) if origin else (urls[0] if urls else "")), list(dict.fromkeys(urls))
 
 
-def to_wechat_html(md_body: str, out: Path, prefix: str, page) -> tuple[str, list[str]]:
+def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) -> tuple[str, list[str]]:
     """Markdown 片段转公众号内联样式 HTML；内联 SVG 图转成 PNG。返回 (html, 图片相对路径)。"""
     md_body = re.sub(r"^原文：.*$", "", md_body, flags=re.M)
     md_body = re.sub(r"\s*\[详见\]\(#[^)]*\)", "", md_body)
@@ -90,23 +90,31 @@ def to_wechat_html(md_body: str, out: Path, prefix: str, page) -> tuple[str, lis
             new.append(cap)
         fig.replace_with(new)
         images.append(name)
-    src_dir = out.parent
-    for comic in soup.select("div.comic"):
-        box = soup.new_tag("section", style="margin:20px 0;padding:12px 12px 6px;background:#f8f5ee;border-top:4px solid " + TEAL + ";")
-        t = comic.select_one(".comic-title")
-        if t:
-            box.append(soup.new_tag("p", style=f"font-size:17px;font-weight:700;color:{NAVY};margin:0 0 8px;"))
-            box.p.string = t.get_text()
-        for k, fig in enumerate(comic.find_all("figure"), 1):
-            img = fig.find("img")
-            name = f"images/{prefix}-panel{k}.jpg"
-            (out / name).write_bytes((src_dir / img["src"]).read_bytes())
-            box.append(soup.new_tag("img", src=name, style=STYLE["img"] + "margin:8px 0 0;"))
-            cap = soup.new_tag("p", style="font-size:14px;line-height:1.65;color:#2b3a44;margin:4px 0 10px;")
-            cap.string = fig.figcaption.get_text() if fig.figcaption else ""
+    for ex in soup.select("div.explain"):
+        box = soup.new_tag("section", style="margin:20px 0;padding:14px 12px 8px;background:#f8f5ee;border-top:4px solid " + TEAL + ";")
+        say = soup.new_tag("p", style=f"font-size:20px;font-weight:700;line-height:1.45;color:{NAVY};margin:0 0 10px;")
+        say.string = ex.select_one(".explain-say").get_text(strip=True)
+        box.append(say)
+        name = f"images/{prefix}-explain.jpg"
+        (out / name).write_bytes((src_dir / ex.find("img")["src"]).read_bytes())
+        box.append(soup.new_tag("img", src=name, style=STYLE["img"] + "margin:0;"))
+        images.append(name)
+        for k, li in enumerate(ex.select("ul > li"), 1):
+            cls = li.get("class") or []
+            mark, color = ("✕", "#b84c3d") if "no" in cls else ("✓", TEAL) if "yes" in cls else (f"{k}.", NAVY)
+            row = soup.new_tag("p", style="font-size:16px;line-height:1.7;color:#2b3a44;margin:10px 0 0;")
+            tag = soup.new_tag("span", style=f"font-weight:700;color:{color};")
+            tag.string = mark + " "
+            row.append(tag)
+            for child in list(li.contents):
+                row.append(child.extract())
+            box.append(row)
+        src_line = ex.select_one(".explain-src")
+        if src_line:
+            cap = soup.new_tag("p", style=f"font-size:13px;line-height:1.6;color:{MUTED};margin:10px 0 0;")
+            cap.string = src_line.get_text(strip=True)
             box.append(cap)
-            images.append(name)
-        comic.replace_with(box)
+        ex.replace_with(box)
     for ab in soup.select("div.abstract"):
         box = soup.new_tag("section", style="margin:16px 0 20px;padding:12px 16px;background:#173f63;")
         lab = soup.new_tag("p", style="font-size:12px;letter-spacing:2px;color:#b9cde0;margin:0;")
@@ -171,16 +179,20 @@ def render_cover(page, out: Path, name: str, kicker: str, title: str) -> str:
     return path
 
 
-# 3:2 插画作封面时的裁切比例（微信封面需给出 2.35:1 与 1:1 两种裁切）。
-PANEL_CROP = [{"ratio": "2.35_1", "x1": "0", "y1": "0.180851", "x2": "1", "y2": "0.819149"},
-              {"ratio": "1_1", "x1": "0.166667", "y1": "0", "x2": "0.833333", "y2": "1"}]
-
-
 def feature_cover(page, out: Path, i: int, title: str, imgs: list[str]) -> dict:
-    panel = next((x for x in imgs if "-panel1." in x), None)
-    if panel:
-        return {"cover_file": panel, "cover_crop_percent_list": PANEL_CROP}
-    return {"cover_file": render_cover(page, out, f"cover-{i:02d}", "这事有研究 · 本周研究", title)}
+    """重点篇封面：把整张图解放在 2.35:1 的纸色底上，图上的标注不被裁掉；没有图解时用标题封面。"""
+    explain = next((x for x in imgs if x.endswith("-explain.jpg")), None)
+    if not explain:
+        return {"cover_file": render_cover(page, out, f"cover-{i:02d}", "这事有研究 · 本周研究", title)}
+    from PIL import Image
+
+    im = Image.open(out / explain).convert("RGB")
+    im = im.resize((round(im.width * 766 / im.height), 766), Image.LANCZOS)
+    cover = Image.new("RGB", (1800, 766), im.getpixel((4, 4)))
+    cover.paste(im, ((1800 - im.width) // 2, 0))
+    path = f"images/cover-{i:02d}.jpg"
+    cover.save(out / path, "JPEG", quality=90)
+    return {"cover_file": path}
 
 
 def main() -> int:
@@ -203,14 +215,14 @@ def main() -> int:
         guide_md = (f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · 简讯{issue["briefs"].count('<span class="meta">')}则</p>\n\n'
                     f'{issue["lead"]}\n\n## 本周要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}')
         _, guide_urls = first_source(issue["briefs"])
-        html, imgs = to_wechat_html(guide_md, out, "01", page)
+        html, imgs = to_wechat_html(guide_md, src.parent, out, "01", page)
         articles.append({"slug": "guide", "kind": "guide", "title": f"国际科技智库周报｜{label}",
                          "html": html, "images": imgs, "source_url": "", "content_source_url": "",
                          "source_urls": guide_urls,
                          "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本周要点与简讯")})
         for i, feat in enumerate(issue["features"], 2):
             source, urls = first_source(feat["body"])
-            html, imgs = to_wechat_html(feat["body"], out, f"{i:02d}", page)
+            html, imgs = to_wechat_html(feat["body"], src.parent, out, f"{i:02d}", page)
             articles.append({"slug": f"feature-{i:02d}", "kind": "feature", "title": feat["title"],
                              "html": html, "images": imgs, "source_url": source, "content_source_url": source,
                              "source_urls": urls,
@@ -230,9 +242,7 @@ def main() -> int:
                            f'<img src="{art["cover_file"]}" style="width:100%;max-width:420px">{art["html"]}')
         manifest_articles.append({k: art[k] for k in ("slug", "kind", "title", "images", "cover_file",
                                                      "source_url", "content_source_url", "source_urls")
-                                  if k in art} | ({"cover_crop_percent_list": art["cover_crop_percent_list"]}
-                                                   if "cover_crop_percent_list" in art else {})
-                                 | {"order": n, "content_html_file": name})
+                                  if k in art} | {"order": n, "content_html_file": name})
     (out / "index.html").write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
                                     '<body style="max-width:430px;margin:0 auto;padding:12px">' + "".join(index_parts),
                                     encoding="utf-8")
