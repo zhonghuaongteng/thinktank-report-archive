@@ -1,0 +1,18 @@
+{
+  "issue_date": "2026-12-06",
+  "window": "2026-11-30/2026-12-06 (backfill from 2026-11-23)",
+  "features": ["era", "pia", "aghion", "scsp"],
+  "brief_count": 15,
+  "searches": {
+    "local_audit": "completed, 50 institutions, 593 candidates, 163 in last 7 days; zero-candidate: nasem (rerun still zero, Akamai 403)",
+    "gpt_sweep": "completed (45 in-window + 4 backfill leads)",
+    "gemini_radar": "completed (17 leads; EBA URL 404, TNO/IMF without direct links)"
+  },
+  "selection_review": "gemini completed; 4 briefs dropped (Dealroom, NBER w36083, St Louis Fed, Wellcome), 4 added (NASEM x2, UK AISI, JST-CRDS); SCSP downgrade and BIS 141 removal rejected with reasons in selection.md",
+  "explain": "4 labelled explainers by Gemini (gen_explainer.sh), labels checked against text, no redraw",
+  "factcheck": {"gpt": "completed, 18 issues, 17 adopted (NBER numbers verified by Claude against local PDF)", "gemini": "completed, 15 issues, 9 adopted, 6 rejected after checking original text"},
+  "blocked_sources": ["oecd.org (cloudflare, also in browser; 6 new OECD reports not included)", "congress.gov CRS (cloudflare)", "nationalacademies.org (403 for scripts; press releases read in browser, full reports need registration)", "eba.europa.eu (lead URL 404)"],
+  "zero_candidate_sources": ["nasem"],
+  "code_fix": "build_wechat.py accepts cross-month windows (11月30日—12月6日)",
+  "wechat_draft": "pending"
+}

@@ -205,9 +205,10 @@ def main() -> int:
     (out / "images").mkdir(parents=True, exist_ok=True)
     date = re.match(r"\d{4}-\d{2}-\d{2}", src.name).group(0)
     issue = split_issue(src.read_text(encoding="utf-8"))
-    window = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日—(\d{1,2})日", issue["period"])
-    y, m, d1, d2 = window[0]
-    label = f"{int(m)}月{int(d1)}日—{int(d2)}日"
+    # 窗口可跨月，如“2026年11月30日—12月6日”
+    window = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日—(?:(\d{1,2})月)?(\d{1,2})日", issue["period"])
+    y, m, d1, m2, d2 = window[0]
+    label = f"{int(m)}月{int(d1)}日—" + (f"{int(m2)}月" if m2 and m2 != m else "") + f"{int(d2)}日"
     articles = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
