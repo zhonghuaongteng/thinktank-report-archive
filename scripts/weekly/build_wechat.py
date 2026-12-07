@@ -2,7 +2,8 @@
 
 用法：uv run python scripts/weekly/build_wechat.py <issue.md> <输出目录>
 
-产出：导读一篇（本周要点 + 全部简讯）和每篇重点解读各一篇的公众号正文 HTML（内联样式）、
+产出：同目录有 <日期>_企业基础研究专报.md 时，专报每篇单独成文排在最前（标题以“企业基础研究｜”开头）；
+然后是导读一篇（本周要点 + 全部简讯）和每篇重点解读各一篇的公众号正文 HTML（内联样式）、
 图表 PNG、封面 JPG、本地预览 index.html，以及供
 C:/Users/WINDOWS/.codex/automations/automation-4/helpers/wechat_stage_issue.py 上传用的 manifest.json。
 重点篇的微信“阅读原文”绑定该篇第一个原文链接；导读不设原文入口，原文网址只留在 manifest 的内部清单。
@@ -212,6 +213,15 @@ def main() -> int:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(device_scale_factor=2)
+        special = src.with_name(f"{date}_企业基础研究专报.md")
+        if special.exists():
+            for k, feat in enumerate(split_issue(special.read_text(encoding="utf-8"))["features"], 1):
+                source, urls = first_source(feat["body"])
+                html, imgs = to_wechat_html(feat["body"], special.parent, out, f"j{k}", page)
+                articles.append({"slug": f"basic-research-{k:02d}", "kind": "feature",
+                                 "title": f"企业基础研究｜{feat['title']}",
+                                 "html": html, "images": imgs, "source_url": source, "content_source_url": source,
+                                 "source_urls": urls, **feature_cover(page, out, 50 + k, feat["title"], imgs)})
         guide_md = (f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · 简讯{issue["briefs"].count('<span class="meta">')}则</p>\n\n'
                     f'{issue["lead"]}\n\n## 本周要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}')
         _, guide_urls = first_source(issue["briefs"])
@@ -228,6 +238,8 @@ def main() -> int:
                              "source_urls": urls,
                              **feature_cover(page, out, i, feat["title"], imgs)})
         browser.close()
+    if len(articles) > 8:
+        raise SystemExit(f"公众号一次最多8篇，本期{len(articles)}篇：减少重点篇数，企业基础研究专报不减。")
     reviewed, index_parts, manifest_articles = {}, [], []
     for n, art in enumerate(articles, 1):
         if len(art["title"]) > 32:

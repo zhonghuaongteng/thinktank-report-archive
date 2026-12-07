@@ -66,6 +66,17 @@ def test_bad_scene_illustrations_stop(base, body, reason):
     assert reason in str(err.value)
 
 
+@pytest.mark.parametrize("body", [
+    "#### 先补背景：这件事从哪说起\n\n正文。",
+    "#### 这篇论文没有证明什么\n\n正文。",
+    "**局限。** 作者承认样本有限。",
+])
+def test_signpost_and_boundary_sections_stop(base, body):
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(issue(GOOD, body), base)
+    assert "提示性或边界性" in str(err.value)
+
+
 def test_sample_issue_follows_the_feature_format():
     sample = ROOT / "briefs/weekly/样刊/样刊.md"
     _, html = render_issue.build(sample.read_text(encoding="utf-8"), sample.parent)

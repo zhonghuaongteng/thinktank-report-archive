@@ -95,6 +95,7 @@ def embed(soup: BeautifulSoup, base: Path) -> None:
 
 
 SAY_MAX, POINT_MAX, SCENE_MAX = 30, 60, 4
+SIGNPOST = re.compile(r"背景|局限|没有证明|边界|不足之处")
 
 
 def check_explainer(title: str, wrap) -> None:
@@ -107,6 +108,11 @@ def check_explainer(title: str, wrap) -> None:
                          '<p class="explain-src">机构 · 日期</p></div>；正文插画写成 '
                          '<figure class="scene"><img src="explain/<锚点>-1.jpg" alt="画面说明"></figure>'
                          '（见 docs/weekly_sop.md“插画”和 briefs/weekly/样刊/样刊.md）')
+    for head in wrap.find_all(["h4", "strong"]):
+        is_lead = head.name == "h4" or (head.parent.name == "p" and head.parent.contents[0] is head)
+        if is_lead and SIGNPOST.search(head.get_text()):
+            raise SystemExit(f"重点《{title}》有提示性或边界性的小标题“{head.get_text(strip=True)}”：背景在第一次用到的地方顺着讲清，"
+                             "不单列“背景”段；不写“局限”“没有证明什么”一类段落（见 docs/weekly_sop.md“成品结构”“写法”）。")
     if wrap.select("div.abstract"):
         fail('“摘要导读”已并入图解块的“最重要的几句话”，删去 <div class="abstract">。')
     scenes = wrap.select("figure.scene")
