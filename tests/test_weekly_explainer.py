@@ -81,3 +81,25 @@ def test_sample_issue_follows_the_feature_format():
     sample = ROOT / "briefs/weekly/样刊/样刊.md"
     _, html = render_issue.build(sample.read_text(encoding="utf-8"), sample.parent)
     assert html.count('class="explain"') == 1 and html.count('class="scene"') == 4
+
+
+def academic_issue(title: str, n_feat: int, n_brief: int) -> str:
+    feats = "".join(
+        f"### 论文{i} {{#p{i}}}\n\n<p class=\"meta\">美国国家经济研究局工作论文3600{i} · 2026-11-30</p>\n\n{GOOD}\n\n正文。\n\n"
+        for i in range(n_feat))
+    briefs = "".join(
+        f"**论文简讯{i}**\n<span class=\"meta\">美国国家经济研究局工作论文3601{i}</span>\n正文。[原文](https://www.nber.org/papers/w3601{i})\n\n"
+        for i in range(n_brief))
+    return f"# {title}\n\n2026年11月30日—12月6日\n\n## 重点解读\n\n{feats}## 简讯\n\n### 组\n\n{briefs}"
+
+
+@pytest.mark.parametrize("n_feat, n_brief", [(2, 0), (0, 2)])
+def test_too_many_academic_papers_stop(base, n_feat, n_brief):
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(academic_issue("国际科技智库周报", n_feat, n_brief), base)
+    assert "学术论文收得太多" in str(err.value)
+
+
+def test_academic_limits_allow_few_and_exempt_basic_research_report(base):
+    render_issue.build(academic_issue("国际科技智库周报", 1, 1), base)
+    render_issue.build(academic_issue("企业基础研究专报", 3, 0), base)

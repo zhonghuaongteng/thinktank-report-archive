@@ -5,8 +5,8 @@
 1. 读取 docs/weekly_sop.md，严格按其中的选材、成品结构、写法和九步流程执行。业务日期 D 为今天（北京时间，YYYY-MM-DD）。运行目录 reports/weekly_runs/D/，成品目录 briefs/weekly/<年>/D/。
 2. 抓取：`uv run python -m thinktank_watch.cli audit --batch 1 --limit 30 --lookback-days 14 --date D --output reports/weekly_runs/D/audit.csv`，放后台运行。跑完后对零候选的来源逐个用 `--institution <slug>` 重跑一次（输出到 reports/weekly_runs/D/rerun_<slug>.csv），排除运行中途断网造成的误判，再把仍为零的记入 receipt.json。
 3. 同时放后台运行两路检索（任务文字写进文件，用 -f 传）：
-   - GPT 机构普查：`codex-research -f reports/weekly_runs/D/codex_sweep.md`。任务写明窗口（D-6 至 D）、要逐家检查的机构（config/institutions 中的来源，以及 docs/source_issues.md 中抓取受阻的来源），要求每条给出机构、原题、日期、具体网址、类型、两三句主要发现，并列出“检查过但无新发布”的机构；另单独列出窗口内涉及企业基础研究的发布。docs/source_issues.md“待回查的新增来源”一节有来源时，在同一任务里要求回查它们过去三个月的发布（同样逐条给出上述信息）。
-   - Gemini 重要发布雷达：`agy-ask <工作目录> -f reports/weekly_runs/D/gemini_radar.md`。不按机构清单，按 docs/weekly_sop.md“选材”一节，全网找窗口内科技创新领域最重要的研究和文件（技术深度分析含重大技术路线图和蓝图、重大科技改革和项目优先），每条说明它重要在哪；另单独找窗口内涉及企业基础研究的研究和报告。
+   - GPT 机构普查：`codex-research -f reports/weekly_runs/D/codex_sweep.md`。任务写明窗口（D-6 至 D）、要逐家检查的机构（config/institutions 中的来源，以及 docs/source_issues.md 中抓取受阻的来源），要求每条给出机构、原题、日期、具体网址、类型、两三句主要发现，并列出“检查过但无新发布”的机构；另单独列出窗口内涉及企业基础研究的发布。学术论文（工作论文、期刊论文、预印本）不必列，涉及企业基础研究的除外。docs/source_issues.md“待回查的新增来源”一节有来源时，在同一任务里要求回查它们过去三个月的发布（同样逐条给出上述信息）。
+   - Gemini 重要发布雷达：`agy-ask <工作目录> -f reports/weekly_runs/D/gemini_radar.md`。不按机构清单，按 docs/weekly_sop.md“选材”一节，全网找窗口内科技创新领域最重要的研究和文件（技术深度分析含重大技术路线图和蓝图、重大科技改革和项目优先），每条说明它重要在哪；另单独找窗口内涉及企业基础研究的研究和报告。学术论文（工作论文、期刊论文、预印本）不必列，涉及企业基础研究的除外。
    - GPT 与 Gemini 都是基础会员，有用量上限。任务写窄、一次说清，不重复派同一件事；任何一步提示额度用尽，不等待、不反复重试：已产出的中间线索照用，这一步由你自己完成（检索自己补查，核查自己对照已下载的原文逐条核），并在 receipt.json 和汇报中写明。
 4. 合并三路候选，去掉 state/articles.sqlite 和往期 briefs/weekly 已收录的条目。逐条打开原文核实日期和内容：网页用 WebFetch，被拦截时用 `uv run python scripts/weekly/read_page.py <网址>`，PDF 下载到 C:/tmp/ttsrc/D/ 后用 pypdf 提取文字。打不开原文的，先找同一文件的其他官方地址；仍读不到的不收录，重要的列入简讯末尾“本周未能读到原文的重要发布”。回查完的新增来源从 docs/source_issues.md“待回查的新增来源”一节删去。
 5. 选题定稿前，把候选池和选题清单交给 Gemini 复核（agy-ask），要求按重要性标准指出遗漏、排序不当和凑数的条目；逐条采纳或在 selection.md 写明不采纳理由。selection.md 里每篇重点写一句它为什么是本周最重要的几篇之一。

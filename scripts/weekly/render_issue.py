@@ -96,6 +96,27 @@ def embed(soup: BeautifulSoup, base: Path) -> None:
 
 SAY_MAX, POINT_MAX, SCENE_MAX = 30, 60, 4
 SIGNPOST = re.compile(r"背景|局限|没有证明|边界|不足之处")
+ACADEMIC = re.compile(r"论文|讨论文件|预印本|期刊|working paper|discussion paper|nber\.org/papers|arxiv\.org|ssrn\.com|escholarship\.org|doi\.org", re.I)
+ACADEMIC_FEATURE_MAX, ACADEMIC_BRIEF_MAX = 1, 1
+
+
+def is_academic(meta, scope) -> bool:
+    """按 meta 行写的类型和原文网址判断是否学术论文（工作论文、期刊论文、预印本）。"""
+    links = " ".join(a.get("href", "") for a in scope.find_all("a"))
+    return bool(ACADEMIC.search((meta.get_text() if meta else "") + " " + links))
+
+
+def check_academic(title: str, features: list, briefs) -> None:
+    """周报少收学术论文：重点最多一篇，简讯最多一则；企业基础研究专报不受此限。"""
+    if title.startswith("企业基础研究专报"):
+        return
+    n_feat = sum(is_academic(w.select_one("p.meta"), w) for w in features)
+    n_brief = sum(is_academic(p.select_one("span.meta"), p) for p in (briefs.find_all("p") if briefs else [])
+                  if p.select_one("span.meta"))
+    if n_feat > ACADEMIC_FEATURE_MAX or n_brief > ACADEMIC_BRIEF_MAX:
+        raise SystemExit(f"学术论文收得太多：重点 {n_feat} 篇（最多 {ACADEMIC_FEATURE_MAX}）、简讯 {n_brief} 则（最多 {ACADEMIC_BRIEF_MAX}）。"
+                         "换成智库报告、政府和国际组织文件或官方评估；只留结论对政策或产业有直接重大影响的论文"
+                         "（见 docs/weekly_sop.md“选材”）。涉及企业基础研究的论文写进专报。")
 
 
 def check_explainer(title: str, wrap) -> None:
@@ -168,7 +189,7 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
     h1.insert_before(new(soup, "p", "kicker", "GLOBAL TECH THINK TANK WATCH · 每周研究"))
     h1.find_next_sibling("p")["class"] = ["issue-meta"]
 
-    features, groups = [], []
+    features, groups, feature_wraps, briefs_box = [], [], [], None
     for h2 in soup.find_all("h2"):
         name = h2.get_text(strip=True)
         nodes = section_after(h2)
@@ -208,6 +229,7 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
                     if fig.find("svg"):
                         fig["class"] = ["chart"]
                 check_explainer(h3.get_text(strip=True), wrap)
+                feature_wraps.append(wrap)
                 features.append((wrap["id"], h3.get_text(strip=True)))
         elif name.startswith("简讯"):
             box = new(soup, "section", "briefs", id=h2.get("id", "briefs"))
@@ -216,7 +238,9 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
             for n in nodes:
                 box.append(n.extract())
             groups = [(g.get("id", ""), g.get_text(strip=True)) for g in box.find_all("h3")]
+            briefs_box = box
 
+    check_academic(title, feature_wraps, briefs_box)
     nav = new(soup, "div", "nav")
     ol = soup.new_tag("ol")
     items = [(a, f"{i:02d} | {t}") for i, (a, t) in enumerate(features, 1)] + [(a, f"简讯 | {t}") for a, t in groups]
