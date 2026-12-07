@@ -1,4 +1,4 @@
-"""周报图解的守卫：每篇重点必须有一个让人一眼看懂的图解，成品不做手机适配。"""
+"""周报重点解读的守卫：每篇一个图解块、正文插画不超过四幅、不再用摘要导读，成品不做手机适配。"""
 import importlib.util
 from pathlib import Path
 
@@ -13,12 +13,16 @@ spec.loader.exec_module(render_issue)
 GOOD = ('<div class="explain"><p class="explain-say">专业越容易被AI替代，第一年工资越低</p>'
         '<figure><img src="explain/a.jpg" alt="台阶上的毕业生"></figure>'
         '<ul><li class="no"><strong>读研没有补上。</strong>新硕士的工资同样受影响。</li>'
-        '<li class="yes"><strong>换课有用。</strong>损失少约四分之一。</li></ul>'
+        '<li class="yes"><strong>换课有用。</strong>损失少约四分之一。</li>'
+        '<li><strong>新生转向。</strong>高暴露专业新生少了7%。</li></ul>'
         '<p class="explain-src">达拉斯联邦储备银行 · 2026-11-24</p></div>')
+SCENE = '<figure class="scene"><img src="explain/a.jpg" alt="两组企业对比"></figure>'
+THIRD = '<li><strong>新生转向。</strong>高暴露专业新生少了7%。</li>'
 
 
-def issue(block: str) -> str:
-    return f"# 国际科技智库周报\n\n2026年11月23日—29日 · 重点解读1篇\n\n## 重点解读\n\n### 报告题目 {{#a}}\n\n{block}\n\n正文。\n"
+def issue(block: str, body: str = "正文。") -> str:
+    return ("# 国际科技智库周报\n\n2026年11月23日—29日 · 重点解读1篇\n\n## 重点解读\n\n"
+            f"### 报告题目 {{#a}}\n\n{block}\n\n{body}\n")
 
 
 @pytest.fixture()
@@ -28,9 +32,10 @@ def base(tmp_path):
     return tmp_path
 
 
-def test_valid_explainer_renders_without_mobile_adaptation(base):
-    _, html = render_issue.build(issue(GOOD), base)
-    assert 'class="explain"' in html and "data:image/jpeg;base64," in html
+def test_valid_feature_renders_without_mobile_adaptation(base):
+    _, html = render_issue.build(issue(GOOD, SCENE * 4), base)
+    assert 'class="explain"' in html and html.count('class="scene"') == 4
+    assert "data:image/jpeg;base64," in html
     assert "@media" not in html and "viewport" not in html
 
 
@@ -39,9 +44,11 @@ def test_valid_explainer_renders_without_mobile_adaptation(base):
     ("", "有且只有一个"),
     (GOOD + GOOD, "有且只有一个"),
     (GOOD.replace("专业越容易被AI替代，第一年工资越低", "字" * 31), "超过 30 字"),
-    (GOOD.replace("<ul>", "<ul><li>甲。</li><li>乙。</li>"), "两至三条"),
-    (GOOD.replace("损失少约四分之一。", "损" * 50), "超过 50 字"),
+    (GOOD.replace(THIRD, ""), "三至五条"),
+    (GOOD.replace("<ul>", "<ul><li>甲。</li><li>乙。</li><li>丙。</li>"), "三至五条"),
+    (GOOD.replace("损失少约四分之一。", "损" * 60), "超过 60 字"),
     (GOOD.replace("</figure>", '<img src="explain/a.jpg" alt=""></figure>'), "只配一张"),
+    (GOOD + '<div class="abstract"><span>摘要导读</span><p>旧写法。</p></div>', "摘要导读"),
 ])
 def test_bad_explainer_stops_with_instructions(base, block, reason):
     with pytest.raises(SystemExit) as err:
@@ -49,7 +56,17 @@ def test_bad_explainer_stops_with_instructions(base, block, reason):
     assert reason in str(err.value) and "写法：" in str(err.value)
 
 
-def test_sample_issue_follows_the_explainer_format():
-    sample = ROOT / "briefs/weekly/2026/2026-11-29/2026-11-29_国际科技智库周报.md"
+@pytest.mark.parametrize("body, reason", [
+    (SCENE * 5, "最多 4 幅"),
+    ('<figure class="scene"><img src="explain/a.jpg" alt=""></figure>', "画面说明"),
+])
+def test_bad_scene_illustrations_stop(base, body, reason):
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(issue(GOOD, body), base)
+    assert reason in str(err.value)
+
+
+def test_sample_issue_follows_the_feature_format():
+    sample = ROOT / "briefs/weekly/样刊/样刊.md"
     _, html = render_issue.build(sample.read_text(encoding="utf-8"), sample.parent)
-    assert html.count('class="explain"') == 5
+    assert html.count('class="explain"') == 1 and html.count('class="scene"') == 4

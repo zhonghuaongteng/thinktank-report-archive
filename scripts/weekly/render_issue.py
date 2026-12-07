@@ -2,11 +2,11 @@
 
 用法：uv run python scripts/weekly/render_issue.py <issue.md> <输出目录>
 
-正文约定（见 briefs/weekly/2026/2026-11-29 样刊）：
+正文约定（重点解读见 briefs/weekly/样刊/样刊.md，其余见 briefs/weekly/2026/2026-12-06）：
 - 首行 `# 标题`，第二段为刊期说明；随后可有 `<div class="lead">` 导语块。
 - `## 本周要点` 下的列表渲染为“值得细读的发现”；`## 重点解读` 下每个 `### 标题 {#锚点}` 为一篇，
-  必须有且只有一个 `<div class="explain">` 图解（一句白话结论、一张带标注的手绘图解、两三条要点；
-  图片路径相对正文所在目录），可含 `<div class="abstract">` 摘要导读；
+  必须有且只有一个 `<div class="explain">` 图解块（一句白话结论、一张图解、“最重要的几句话”三至五条），
+  正文可有一至四幅 `<figure class="scene">` 插画、`####` 小标题；图片路径相对正文所在目录；
   `## 简讯` 下用 `###` 分组。
 本地图片以内嵌方式写入网页，附件脱离目录也能完整显示。
 """
@@ -61,9 +61,9 @@ a{color:#14456e;text-decoration:none}a:hover{text-decoration:underline}
 .explain li.no::before{content:"✕";background:#b84c3d}
 .explain li.yes::before{content:"✓";background:#176b70}
 .explain .explain-src{font-size:12px;color:#6f7a83;margin:12px 0 0}
-.abstract{background:#173f63;color:#fff;border-radius:3px;padding:12px 18px;margin:14px 0 18px}
-.abstract span{display:block;font-size:12px;letter-spacing:.2em;color:#b9cde0;margin-bottom:2px}
-.abstract p{margin:0;font-weight:700;line-height:1.75}
+.topic figure.scene{margin:18px 0;border:1px solid #ddd6c6}
+.topic figure.scene img{width:100%;display:block}
+.topic h4{font-size:18px;color:#14456e;margin:28px 0 6px}
 .topic p{margin:12px 0}
 .topic strong{color:#14456e}
 figure.chart{margin:16px 0;padding:12px;background:#f3f6f9;border-radius:4px}
@@ -94,7 +94,7 @@ def embed(soup: BeautifulSoup, base: Path) -> None:
         img["src"] = f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-SAY_MAX, POINT_MAX = 30, 50
+SAY_MAX, POINT_MAX, SCENE_MAX = 30, 60, 4
 
 
 def check_explainer(title: str, wrap) -> None:
@@ -104,7 +104,18 @@ def check_explainer(title: str, wrap) -> None:
                          '写法：<div class="explain"><p class="explain-say">一句白话结论</p>'
                          '<figure><img src="explain/<锚点>.jpg" alt="画面说明"></figure>'
                          '<ul><li><strong>要点。</strong>一句话。</li><li>……</li></ul>'
-                         '<p class="explain-src">机构 · 日期</p></div>（见 docs/weekly_sop.md“图解”）')
+                         '<p class="explain-src">机构 · 日期</p></div>；正文插画写成 '
+                         '<figure class="scene"><img src="explain/<锚点>-1.jpg" alt="画面说明"></figure>'
+                         '（见 docs/weekly_sop.md“插画”和 briefs/weekly/样刊/样刊.md）')
+    if wrap.select("div.abstract"):
+        fail('“摘要导读”已并入图解块的“最重要的几句话”，删去 <div class="abstract">。')
+    scenes = wrap.select("figure.scene")
+    if len(scenes) > SCENE_MAX:
+        fail(f"正文插画有 {len(scenes)} 幅，最多 {SCENE_MAX} 幅；只配在读者容易卡住的地方。")
+    for fig in scenes:
+        img = fig.find("img")
+        if img is None or not (img.get("alt") or "").strip():
+            fail("正文插画缺少图片或画面说明（img 的 alt）。")
     if wrap.select("div.comic"):
         fail('还在用已取消的四格插画 <div class="comic">，改成一个 <div class="explain">。')
     blocks = wrap.select("div.explain")
@@ -120,8 +131,8 @@ def check_explainer(title: str, wrap) -> None:
     if len(box.find_all("img")) != 1:
         fail(f"应只配一张图解，现在有 {len(box.find_all('img'))} 张。")
     points = box.select("ul > li")
-    if not 2 <= len(points) <= 3:
-        fail(f"要点应为两至三条，现在有 {len(points)} 条。")
+    if not 3 <= len(points) <= 5:
+        fail(f"“最重要的几句话”应为三至五条，现在有 {len(points)} 条。")
     for li in points:
         text = li.get_text(strip=True)
         if len(text) > POINT_MAX:

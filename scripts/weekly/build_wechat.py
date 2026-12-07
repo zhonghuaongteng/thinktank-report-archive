@@ -115,14 +115,13 @@ def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) ->
             cap.string = src_line.get_text(strip=True)
             box.append(cap)
         ex.replace_with(box)
-    for ab in soup.select("div.abstract"):
-        box = soup.new_tag("section", style="margin:16px 0 20px;padding:12px 16px;background:#173f63;")
-        lab = soup.new_tag("p", style="font-size:12px;letter-spacing:2px;color:#b9cde0;margin:0;")
-        lab.string = "摘要导读"
-        txt = soup.new_tag("p", style="font-size:16px;font-weight:700;line-height:1.75;color:#fff;margin:2px 0 0;")
-        txt.string = ab.p.get_text() if ab.p else ab.get_text()
-        box.extend([lab, txt])
-        ab.replace_with(box)
+    for k, fig in enumerate(soup.select("figure.scene"), 1):
+        name = f"images/{prefix}-scene{k}.jpg"
+        (out / name).write_bytes((src_dir / fig.find("img")["src"]).read_bytes())
+        box = soup.new_tag("section", style="margin:18px 0;")
+        box.append(soup.new_tag("img", src=name, style=STYLE["img"] + "margin:0;"))
+        fig.replace_with(box)
+        images.append(name)
     for lead in soup.select("div.lead"):
         box = soup.new_tag("section", style=f"margin:0 0 20px;padding:4px 0 4px 14px;border-left:3px solid {TEAL};")
         t = lead.select_one(".lead-title")
