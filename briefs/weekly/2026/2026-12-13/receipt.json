@@ -1,0 +1,36 @@
+{
+  "issue_date": "2026-12-13",
+  "window": "2026-12-07/2026-12-13 (backfill from 2026-11-30; 3-month backfill for 10 new sources)",
+  "git_pull": "failed with bad object refs/codex/turn-diffs/checkpoints/...; continued on current HEAD of claude/thinktank-weekly",
+  "features": ["feature-01", "feature-02", "feature-03", "feature-04"],
+  "special_report_features": ["special-01", "special-02"],
+  "brief_count": 10,
+  "searches": {
+    "local_audit": "completed via per-institution parallel audit + rerun (41/50 produced 497 candidates, 157 in last 7 days; 2 zeros in audit.csv: nasem, nber; 7 timeouts: csis, jst-crds, fraunhofer-isi, cset, oecd-sti, nbr, scsp — all 9 manually verified)",
+    "gpt_sweep": "completed via codex-research (full institutional sweep + 3-month backfill of 10 newly added sources; 10 new sources cleared from 待回查)",
+    "gemini_radar": "completed directly via Antigravity master web search + primary URL/PDF verification (no quota block)"
+  },
+  "selection_review": "6 deep-dive features (2 Enterprise Basic Research special + 4 main weekly features) + 10 briefs; strict cap on academic working papers observed (only OECD WP 71 in main features, RoRI PNAS in briefs); NBER/JST-CRDS/Fraunhofer/SCSP verified and excluded or absent from Dec 7-13 priority",
+  "explain": "17 hand-drawn watercolor+ink illustrations (f01 via gen_explainer.sh; s01, s02, f02, f03, f04 via Antigravity image-generator; 4 regenerated after visual/factual inspection: s01-hero, f04-s2, s02-hero, s02-s1; all 17 inspected via read_file and converted via prepare_explainer.py)",
+  "factcheck": {
+    "gpt": "completed via codex-research on F03, F04, Briefs 1-5, and S02 (all factual units, effective dates, causal phrasing, table distinctions, and brief 220-char limits adopted and fixed)",
+    "master": "completed on F01, F02, S01, Briefs 6-10 (fixed F02 pre-training trigger timing & AECI multiplier wording, ProQure 5 modalities, NSPM-19/NIST wording, and all brief 120-220 char bounds)"
+  },
+  "blocked_sources": [
+    "nasem (Akamai 403 / 0 candidates in 2 consecutive audits)",
+    "nber (0 candidates in audit.csv; bot check on detail pages)",
+    "oecd.org / oecd-sti (Cloudflare on web pages; WP 71 PDF downloaded and verified directly)",
+    "csis / cset / jst-crds / fraunhofer-isi / nbr / scsp (per-institution audit/rerun timeout >180s; manually verified)",
+    "uninspected_secondary_refs: Cure clinical trial dataset, BIS OIG inspection report, SIPRI 80% HPC underlying source, Brookings governors compilation"
+  ],
+  "zero_candidate_sources": ["nasem", "nber"],
+  "deliverables": {
+    "desktop_html_weekly": "briefs/weekly/2026/2026-12-13/2026-12-13_国际科技智库周报.html",
+    "desktop_html_special": "briefs/weekly/2026/2026-12-13/2026-12-13_企业基础研究专报.html",
+    "mobile_html": "not_generated_per_sop",
+    "pdf": "not_generated_per_sop",
+    "email": "not_sent_per_sop"
+  },
+  "browser_checks": "built-in browser subagent blocked (no Hub window in CLI environment); verified all 3 deliverables cleanly with Playwright Chromium (1440x900 desktop & 430x932 mobile, 0 broken images, 0 horizontal overflow, anchors verified, visual screenshots inspected)",
+  "wechat_draft": "draft_saved_readback_verified (in-place --update-existing), account=这事有研究, 7 articles (2 Enterprise Basic Research features first + 1 weekly guide + 4 main features), draft_media_id=As4ZnmHVkA9eFxHwVudix84m8Z0VMP4bdDy22nhnEOa_3zKDXZc3N5kC_u7Zw0ji, public_send_attempts=0"
+}
