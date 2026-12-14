@@ -4,7 +4,7 @@
 # 调用 Gemini（agy）按 config/explainer_style.txt 的统一画风出一张图；按会话编号取图，可并行。
 out="$1"; B=/c/Users/WINDOWS/.gemini/antigravity-cli/brain
 for try in 1 2 3; do
-  json=$(timeout 500 agy -p "$(cat "$(dirname "$0")/../../config/explainer_style.txt")
+  json=$(timeout 500 agy --model gemini-4-carbon-high -p "$(cat "$(dirname "$0")/../../config/explainer_style.txt")
 
 $(cat "$2")" --mode accept-edits --output-format json 2>/dev/null)
   cid=$(printf '%s' "$json" | grep -oE '"conversation_id":"[^"]+"' | head -1 | cut -d'"' -f4)

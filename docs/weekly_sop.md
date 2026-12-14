@@ -80,17 +80,17 @@
 | 步骤 | 执行 | 产出（reports/weekly_runs/D/） |
 |---|---|---|
 | 1 抓取 | 本地程序（静态请求被网站拒绝时自动改用无界面浏览器读取列表页和原文页）：`uv run python -m thinktank_watch.cli audit --batch 1 --limit 30 --lookback-days 14 --date D --output .../audit.csv`；零候选的来源用 `--institution <slug>` 单独重跑一次，排除中途断网 | audit.csv、audit.log、rerun_*.csv |
-| 2 机构补查 | GPT：`codex-research -f codex_sweep.md`，逐家检查重点机构与七地区官方科研机构 | codex_sweep.out |
-| 3 重要发布雷达 | Gemini：`agy-ask <工作树> -f gemini_radar.md`，不按机构清单，按“选材”一节全网找本周科技创新领域最重要的研究和文件（技术深度分析、重大科技改革和项目优先）；另单独找窗口内涉及企业基础研究的研究和报告 | gemini_radar.out |
-| 4 合并选题 | Claude：合并三路候选、去重、核对日期，按“选材”一节的重要性标准排序，定重点与简讯 | candidates.md、selection.md |
-| 5 选题复核 | Gemini：只看候选池与选题，按重要性标准指出遗漏的重要报告、排序不当和凑数的弱材料；Claude 逐条采纳或说明不采纳 | selection_review.out |
-| 6 精读与写作 | Claude：逐篇读原文（网页或 PDF），先记要点和出处页码，再查清背景（出处一并记下），最后写正文 | notes/、issue.md |
-| 7 事实核查 | Gemini 与 GPT 各抽查一半重点篇：对照原文核数字、归属、状态，标出空话和看不懂的句子；Claude 修改，最多一轮 | factcheck_*.out |
-| 7.5 插画 | Claude 按“插画”一节先找出每篇读者会卡住的地方，为图解块和正文各图写图解说明（“画面”与“标注”两段，存 explain/<锚点>.txt、explain/<锚点>-<序号>.txt）；Gemini 生成（`scripts/weekly/gen_explainer.sh <输出> <图解说明文件>`，可并行；GPT 的 image_gen 作备选），统一画风见 config/explainer_style.txt；Claude 逐张查看、核对文字，不合格的重画；`scripts/weekly/prepare_explainer.py <原图> <成品目录>/explain/<同名>.jpg` 转成网页用图 | explain/ |
-| 8 渲染与验收 | `uv run python scripts/weekly/render_issue.py issue.md <输出目录>`；在浏览器按电脑宽度看全篇 | HTML |
-| 9 归档与投递 | Claude：成品存 briefs/weekly/<年>/<D>/，提交并推送本分支；公众号稿用 scripts/weekly/build_wechat.py 编排后上传草稿箱并读回核对 | wechat/、receipt.json |
+| 2 机构补查 | GPT-6.3 Astra (Max)：`codex-research -o .../codex_sweep.out -f codex_sweep.md`，逐家检查重点机构、七地区官方科研机构及新增来源近三个月发布 | codex_sweep.out |
+| 3 重要发布雷达 | Gemini 4 Carbon (High)：主控直接联网检索（Codex 窗口主控时调 `agy-ask --gemini`），不按机构清单，按“选材”一节全网找本周科技创新领域最重要的研究和文件（技术深度分析、重大科技改革和项目优先）；另单独找窗口内涉及企业基础研究的研究和报告 | gemini_radar.out |
+| 4 合并选题与原文精读 | 主控（Gemini 4 Carbon High）：合并三路候选、去重、逐篇打开一手原文（网页或 PDF）核对日期与内容，按重要性标准排序定重点与简讯，并将核准的事实数据、出处页码与背景来源记入 notes/ | candidates.md、selection.md、notes/ |
+| 5 选题严苛复核 | GPT-6.3 Astra (Max)：`codex-worker --review` 只看候选池与拟定选题，按重要性标准挑出遗漏的重要报告、排序不当和凑数的弱材料；主控逐条采纳或说明不采纳 | selection_review.out |
+| 6 正文执笔 | 内置 Claude Opus 5.5 (High)：`agy-ask --write -o ...` 依据 notes/ 中已核实的事实数据与样刊规范撰写周报与企业基础研究专报正文（严禁由 GPT 代写正文） | issue.md、专报.md |
+| 7 全量事实与文风审核 | GPT-6.3 Astra (Max)：`codex-worker --review`（或 `codex-research --review`）对全部重点、专报与简讯对照一手原文逐句严查数字口径、机构与观点归属、实施状态及空话套话；主控核实修改定稿 | factcheck.out |
+| 7.5 插画 | 主控按“插画”一节先找出每篇读者会卡住的地方，为图解块和正文各图写图解说明（“画面”与“标注”两段，存 explain/<锚点>.txt、explain/<锚点>-<序号>.txt）；由 Gemini（内置 `image-generator` 或 `scripts/weekly/gen_explainer.sh <输出> <图解说明文件>`；GPT 的 `image_gen` 作备选）按 `config/explainer_style.txt` 统一画风生成；主控逐张查看、核对文字，不合格的重画；`scripts/weekly/prepare_explainer.py <原图> <成品目录>/explain/<同名>.jpg` 转成网页用图 | explain/ |
+| 8 渲染与验收 | `uv run python scripts/weekly/render_issue.py issue.md <输出目录>`；用内置浏览器按电脑宽度看全篇 | HTML |
+| 9 归档与投递 | 主控：成品存 briefs/weekly/<年>/<D>/，提交并推送本分支；公众号稿用 scripts/weekly/build_wechat.py 编排、按手机宽度核验后上传草稿箱并读回核对 | wechat/、receipt.json |
 
-GPT 和 Gemini 的检索结果只作线索，每条入选材料都由 Claude 打开原文核实日期与内容后才能使用。
+外部检索结果只作线索，每条入选材料都必须由主控打开一手原文核实日期与内容后才能写入 notes/ 供写作使用。
 
 ## 来源维护
 
