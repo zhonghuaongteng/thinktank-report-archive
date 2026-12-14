@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import markdown
 from bs4 import BeautifulSoup
@@ -62,10 +63,38 @@ def split_issue(md_text: str) -> dict:
     return found
 
 
+RISKY_WECHAT_HOSTS = (
+    "amazonaws.com",
+    "cloudfront.net",
+    "assets.claude.com",
+    "blob.core.windows.net",
+    "storage.googleapis.com",
+    "aliyuncs.com",
+    "myqcloud.com",
+    "r2.dev",
+    "supabase.co",
+    "filesusr.com",
+)
+
+
+def is_risky_wechat_host(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in RISKY_WECHAT_HOSTS)
+
+
 def first_source(body: str) -> tuple[str, list[str]]:
     urls = re.findall(r"\]\((https?://[^)\s]+)\)", body)
-    origin = re.search(r"^原文：.*?\]\((https?://[^)\s]+)\)", body, flags=re.M)
-    return (origin.group(1) if origin else (urls[0] if urls else "")), list(dict.fromkeys(urls))
+    origin_line = re.search(r"^原文：.*$", body, flags=re.M)
+    origin_urls = re.findall(r"\]\((https?://[^)\s]+)\)", origin_line.group(0)) if origin_line else urls
+    safe_html = [u for u in origin_urls if not is_risky_wechat_host(u) and not urlsplit(u).path.lower().endswith(".pdf")]
+    safe_any = [u for u in origin_urls if not is_risky_wechat_host(u)]
+    chosen = (safe_html[0] if safe_html else (safe_any[0] if safe_any else (origin_urls[0] if origin_urls else "")))
+    if chosen and is_risky_wechat_host(chosen):
+        raise SystemExit(
+            f"微信“阅读原文”禁止绑定公共云存储或资产CDN直链（会触发微信安全风险拦截）：{chosen}\n"
+            f"处理办法：请将该报告在发布机构官网的正式网页地址放在“原文：”行第一个链接位置。"
+        )
+    return chosen, list(dict.fromkeys(urls))
 
 
 def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) -> tuple[str, list[str]]:
