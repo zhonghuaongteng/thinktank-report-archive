@@ -1,27 +1,33 @@
 {
   "issue_date": "2026-12-13",
   "window": "2026-12-07/2026-12-13 (backfill from 2026-11-30; 3-month backfill for 10 new sources)",
-  "git_pull": "failed with bad object refs/codex/turn-diffs/checkpoints/...; continued on current HEAD of claude/thinktank-weekly",
-  "features": ["feature-01", "feature-02", "feature-03", "feature-04"],
-  "special_report_features": ["special-01", "special-02"],
-  "brief_count": 10,
+  "architecture_verification": "3-model symmetric collaboration verified end-to-end: Gemini 4 Carbon (High) master orchestration, primary PDF/table verification, illustration redraw & built-in browser dual-viewport verification; GPT-6.3 Astra (Max) independent selection critique & full-text harsh fact/denominator/slop review via codex-worker --review; built-in Claude Opus 5.5 (High) sole formal prose authoring & revision via agy-ask --write",
+  "features": ["f03", "f02", "f01", "f04"],
+  "special_report_features": ["s01", "s02"],
+  "brief_count": 14,
+  "unread_notable_count": 3,
   "searches": {
-    "local_audit": "completed via per-institution parallel audit + rerun (41/50 produced 497 candidates, 157 in last 7 days; 2 zeros in audit.csv: nasem, nber; 7 timeouts: csis, jst-crds, fraunhofer-isi, cset, oecd-sti, nbr, scsp — all 9 manually verified)",
-    "gpt_sweep": "completed via codex-research (full institutional sweep + 3-month backfill of 10 newly added sources; 10 new sources cleared from 待回查)",
-    "gemini_radar": "completed directly via Antigravity master web search + primary URL/PDF verification (no quota block)"
+    "local_audit": "completed via per-institution parallel audit + rerun (41/50 produced 497 candidates, 157 in last 7 days; 2 zeros in audit.csv: nasem, nber; 7 timeouts manually verified)",
+    "gpt_sweep": "completed via codex-research (full institutional sweep + 3-month backfill of 10 newly added sources)",
+    "gemini_radar": "completed directly via Antigravity master web search + primary URL/PDF verification (downloaded and page-verified CSIS, Anthropic, OECD, SIPRI, EU JRC Fusion, UKRI Quantum Evaluation PDFs)"
   },
-  "selection_review": "6 deep-dive features (2 Enterprise Basic Research special + 4 main weekly features) + 10 briefs; strict cap on academic working papers observed (only OECD WP 71 in main features, RoRI PNAS in briefs); NBER/JST-CRDS/Fraunhofer/SCSP verified and excluded or absent from Dec 7-13 priority",
-  "explain": "17 hand-drawn watercolor+ink illustrations (f01 via gen_explainer.sh; s01, s02, f02, f03, f04 via Antigravity image-generator; 4 regenerated after visual/factual inspection: s01-hero, f04-s2, s02-hero, s02-s1; all 17 inspected via read_file and converted via prepare_explainer.py)",
+  "selection_review": "audited by GPT-6.3 Astra (Max) (selection_review_v2.out): promoted CSIS More Red Ink (#f03) to Feature 1; strict academic working paper cap enforced (only OECD WP 71 in main features, 0 papers in briefs); expanded briefs to 14 verified non-paper items across 3 thematic groups + 3 unread notable items (RoRI PNAS, CRS IF13372, KISTEP pre-feasibility/CFE)",
+  "explain": "17 hand-drawn watercolor+ink illustrations in briefs/weekly/2026/2026-12-13/explain/*.jpg; regenerated s02-s1, s02-hero (3 independent clipboard cards eliminating zero-sum budget split implication), and f01-hero (dual-denominator bars eliminating adult vs employed funnel conflation); all 17 visually inspected via read_file and converted to 1200x800 JPEG via prepare_explainer.py",
+  "writing": {
+    "model": "claude-opus-5-5-high (via agy-ask --write)",
+    "special_conversation_id": "c5bfd02b-fe19-4efa-80d5-9eb789f14169",
+    "weekly_conversation_id": "ee222492-dbb9-4719-ac61-985fbd16e2fa"
+  },
   "factcheck": {
-    "gpt": "completed via codex-research on F03, F04, Briefs 1-5, and S02 (all factual units, effective dates, causal phrasing, table distinctions, and brief 220-char limits adopted and fixed)",
-    "master": "completed on F01, F02, S01, Briefs 6-10 (fixed F02 pre-training trigger timing & AECI multiplier wording, ProQure 5 modalities, NSPM-19/NIST wording, and all brief 120-220 char bounds)"
+    "gpt_full_review": "completed via codex-worker --review (gpt-6.3-astra max, session 01a2737d-47bd-7062-aaea-367cd9333d0c, saved to factcheck_v2.out): resolved OECD 6% vs 20% denominator conflation, verified CSIS Fig 5.8 0.93% vs p.50 unrounded 37.9% ratio against primary PDF, fixed Anthropic leak risk phrasing, redrew s02-hero & f01-hero, expanded #f02/#f01/#f04 to 2857-2991 visible prose chars from primary PDFs, and compressed all 14 briefs to 179-201 chars",
+    "master_verification": "page-by-page primary PDF check + automated check_counts.py & render_issue.py / build_wechat.py guardrails passed with 0 errors"
   },
   "blocked_sources": [
     "nasem (Akamai 403 / 0 candidates in 2 consecutive audits)",
     "nber (0 candidates in audit.csv; bot check on detail pages)",
-    "oecd.org / oecd-sti (Cloudflare on web pages; WP 71 PDF downloaded and verified directly)",
-    "csis / cset / jst-crds / fraunhofer-isi / nbr / scsp (per-institution audit/rerun timeout >180s; manually verified)",
-    "uninspected_secondary_refs: Cure clinical trial dataset, BIS OIG inspection report, SIPRI 80% HPC underlying source, Brookings governors compilation"
+    "congress.gov CRS IF13372 (human verification gate; listed under unread notable items per anti-bypass rules)",
+    "RoRI PNAS full text (paywall/access restriction; listed under unread notable items)",
+    "KISTEP Naro Phase 3 & CFE reports (attachment download error on official board; listed under unread notable items)"
   ],
   "zero_candidate_sources": ["nasem", "nber"],
   "deliverables": {
@@ -31,6 +37,6 @@
     "pdf": "not_generated_per_sop",
     "email": "not_sent_per_sop"
   },
-  "browser_checks": "built-in browser subagent blocked (no Hub window in CLI environment); verified all 3 deliverables cleanly with Playwright Chromium (1440x900 desktop & 430x932 mobile, 0 broken images, 0 horizontal overflow, anchors verified, visual screenshots inspected)",
-  "wechat_draft": "draft_saved_readback_verified (in-place --update-existing), account=这事有研究, 7 articles (2 Enterprise Basic Research features first + 1 weekly guide + 4 main features), draft_media_id=As4ZnmHVkA9eFxHwVudix84m8Z0VMP4bdDy22nhnEOa_3zKDXZc3N5kC_u7Zw0ji, public_send_attempts=0"
+  "browser_checks": "verified via built-in Antigravity browser subagent (51558519-5ebb-4a9c-ad79-f456efb3259f, BROWSER_HOST_FACTS verified on http://127.0.0.1:8765): desktop weekly HTML (1280x900, 12 images, 0 broken, 4 anchors verified, 0 horizontal overflow), desktop special HTML (1280x900, 5 images, 0 broken, 0 horizontal overflow), and mobile WeChat index.html (390x844, 7 articles with 2 Enterprise Basic Research articles first, 24 images, 0 broken, readable Chinese labels, 0 horizontal overflow)",
+  "wechat_draft": "draft_saved_readback_verified (in-place --update-existing at 2026-12-14T16:16:10+08:00), account=这事有研究 (wx8f14ea6cfbbb2514), 7 articles (all 7 updated and readback-verified), draft_media_id=As4ZnmHVkA9eFxHwVudix84m8Z0VMP4bdDy22nhnEOa_3zKDXZc3N5kC_u7Zw0ji, payload_sha256=0cbabc7a501f71c7a6017a5913ce9e7620c41756bba054d836c1c675e3787a94, public_send_attempts=0"
 }
