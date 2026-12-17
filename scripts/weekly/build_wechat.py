@@ -318,7 +318,7 @@ def main() -> int:
         articles.append({"slug": "guide", "kind": "guide", "title": f"国际科技智库周报｜{label}",
                          "html": html, "images": imgs, "source_url": "", "content_source_url": "",
                          "source_urls": guide_urls,
-                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本期目录、要点与简讯")})
+                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "目录、要点与简讯")})
 
         # 2. 中间依次排各篇重点解读
         for i, feat in enumerate(issue["features"], 2):
