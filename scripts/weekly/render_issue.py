@@ -41,9 +41,13 @@ h2{font-size:20px;color:#14456e;margin:34px 0 10px}
 .finds li{border-bottom:1px solid #e1e6eb;padding:12px 0}
 .finds .find-title{display:block;font-weight:700;font-size:16.5px;color:#172026;font-family:"Source Han Serif SC","Noto Serif CJK SC",serif}
 .finds a{font-size:13px}
-.nav{border-top:1px solid #c7d0d8;margin-top:22px;padding-top:4px}
-.nav ol{columns:2;column-gap:28px;list-style:none;padding:0;margin:0}
-.nav li{font-size:14px;line-height:1.6;margin:0 0 8px;break-inside:avoid}
+.nav{background:#f5f8fa;border:1px solid #d5dfe7;border-top:3px solid #14456e;padding:14px 18px;margin:18px 0 8px}
+.nav h2{margin:0 0 10px;font-size:17px}
+.nav .nav-group{font-size:13px;font-weight:700;color:#176b70;margin:10px 0 4px}
+.nav ol{columns:2;column-gap:26px;list-style:none;padding:0;margin:0}
+.nav li{font-size:13.5px;line-height:1.6;margin:0 0 6px;break-inside:avoid}
+.nav ul.brief-toc{list-style:none;padding:0;margin:0}
+.nav ul.brief-toc li{font-size:13px;line-height:1.55;margin:2px 0;color:#3d505c}
 a{color:#14456e;text-decoration:none}a:hover{text-decoration:underline}
 .topic{border-top:1px solid #d7dee5;margin-top:36px;padding-top:18px}
 .topic-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
@@ -299,22 +303,74 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
             h2.insert_after(box)
             for n in nodes:
                 box.append(n.extract())
-            groups = [(g.get("id", ""), g.get_text(strip=True)) for g in box.find_all("h3")]
+            groups = []
+            b_idx = 0
+            for g in box.find_all("h3"):
+                gid = g.get("id", "")
+                gname = g.get_text(strip=True)
+                g_briefs = []
+                sib = g.next_sibling
+                while sib is not None and getattr(sib, "name", None) != "h3":
+                    if getattr(sib, "name", None) == "p":
+                        st = sib.find("strong")
+                        if st and sib.find("span", class_="meta"):
+                            b_idx += 1
+                            bid = f"b{b_idx:02d}"
+                            sib["id"] = bid
+                            g_briefs.append((bid, st.get_text(strip=True)))
+                    sib = sib.next_sibling
+                groups.append((gid, gname, g_briefs))
             briefs_box = box
 
     check_feature_selection(title, [(t, w) for (_, t), w in zip(features, feature_wraps)])
     check_academic(title, feature_wraps, briefs_box)
     nav = new(soup, "div", "nav")
-    ol = soup.new_tag("ol")
-    items = [(a, f"{i:02d} | {t}") for i, (a, t) in enumerate(features, 1)] + [(a, f"简讯 | {t}") for a, t in groups]
-    for anchor, text in items:
-        li = soup.new_tag("li")
-        li.append(new(soup, "a", None, text, href=f"#{anchor}"))
-        ol.append(li)
-    nav.extend([new(soup, "h2", None, "阅读导航"), ol])
-    topics_h2 = next((h for h in soup.find_all("h2") if h.get_text(strip=True).startswith("重点解读")), None)
-    if topics_h2:
-        topics_h2.insert_before(nav)
+    nav.append(new(soup, "h2", None, "本期目录"))
+    if features:
+        nav.append(new(soup, "div", "nav-group", f"重点解读（{len(features)}篇）"))
+        ol = soup.new_tag("ol")
+        for i, (anchor, text) in enumerate(features, 1):
+            li = soup.new_tag("li")
+            li.append(new(soup, "a", None, f"{i:02d} | {text}", href=f"#{anchor}"))
+            ol.append(li)
+        nav.append(ol)
+    brief_groups = [(gid, gname, items) for gid, gname, items in groups if items]
+    if brief_groups:
+        total_b = sum(len(items) for _, _, items in brief_groups)
+        nav.append(new(soup, "div", "nav-group", f"本期简讯（{total_b}则）"))
+        ul = new(soup, "ul", "brief-toc")
+        for gid, gname, items in brief_groups:
+            li_g = soup.new_tag("li")
+            li_g.append(new(soup, "a", None, f"▸ {gname}（{len(items)}则）", href=f"#{gid}"))
+            ul.append(li_g)
+            for bid, btitle in items:
+                li_b = soup.new_tag("li")
+                li_b["style"] = "padding-left:14px"
+                li_b.append(new(soup, "a", None, f"· {btitle}", href=f"#{bid}"))
+                ul.append(li_b)
+        nav.append(ul)
+    # 若同目录存在企业基础研究专报，也在目录末尾直观列出
+    special_files = sorted(base.glob("*_企业基础研究专报.md")) if not title.startswith("企业基础研究专报") else []
+    if special_files:
+        sp_md = special_files[0].read_text(encoding="utf-8")
+        sp_titles = [re.sub(r"\s*\{#[^}]+\}\s*$", "", m.group(1)).strip()
+                     for m in re.finditer(r"^### (.+)$", sp_md, flags=re.M)]
+        if sp_titles:
+            nav.append(new(soup, "div", "nav-group", f"企业基础研究专报（{len(sp_titles)}篇，整合置于末篇）"))
+            ul_sp = new(soup, "ul", "brief-toc")
+            sp_href = f"{special_files[0].stem}.html"
+            for k, stitle in enumerate(sp_titles, 1):
+                li_s = soup.new_tag("li")
+                li_s.append(new(soup, "a", None, f"· {k}. {stitle}", href=sp_href))
+                ul_sp.append(li_s)
+            nav.append(ul_sp)
+    insert_target = (soup.find("div", class_="lead") or h1.find_next_sibling("p"))
+    if insert_target:
+        insert_target.insert_after(nav)
+    else:
+        topics_h2 = next((h for h in soup.find_all("h2") if h.get_text(strip=True).startswith("重点解读")), None)
+        if topics_h2:
+            topics_h2.insert_before(nav)
     embed(soup, base)
     return title, PAGE.format(title=title, css=CSS, body=str(soup))
 

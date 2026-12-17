@@ -16,6 +16,6 @@
 8. 渲染：`uv run python scripts/weekly/render_issue.py <md> <成品目录>`（有专报时专报的 md 也渲染一次）（重点篇数、同机构上限、负面清单、学术论文上限、图解块或插画不合格时它会停下并说明怎么改）。网页为电脑版格式（纸面居中），用内置浏览器（先在成品目录起 `python -m http.server`）按电脑宽度看全篇；检查插画和图表文字可读、无溢出。成品只有 HTML，不生成手机版和 PDF。
 9. 归档：更新 `docs/source_issues.md`；把入选条目写入 `state/articles.sqlite`（用 `thinktank_watch` 的现有接口或直接插入 url 与日期）；`git add` 成品、文档和配置，提交并 `git push origin claude/thinktank-weekly`。
 10. 投递：读取 `config/weekly_delivery.yaml`。
-   - `wechat_draft` 为 `on`：`uv run python scripts/weekly/build_wechat.py <md> <成品目录>/wechat`（同目录有专报时它会自动把专报各篇排在最前），用内置浏览器查看 `wechat/index.html`（公众号在手机上读，按手机宽度看：封面、图解标注能否看清、图表、简讯分段），再用系统 Python 运行 `python C:/Users/WINDOWS/.codex/automations/automation-4/helpers/wechat_stage_issue.py <成品目录>/wechat/manifest.json`。结果须为 `draft_saved_readback_verified`；同一期已有草稿时它会拒绝重复新建，修改已有草稿才加 `--update-existing`。个人号没有接口发表权限，群发由负责人在后台操作。失败时保留本地稿件和错误原因，不影响其他步骤。
+   - `wechat_draft` 为 `on`：`uv run python scripts/weekly/build_wechat.py <md> <成品目录>/wechat`（固定顺序：第 1 篇头条为带「本期目录」的简报导读页 → 中间为各篇重点解读 → 同目录有专报时整合成 1 篇放在最后），用内置浏览器查看 `wechat/index.html`（公众号在手机上读，按手机宽度看：封面、目录直观清晰、图解标注能否看清、图表、简讯分段），再用系统 Python 运行 `python C:/Users/WINDOWS/.codex/automations/automation-4/helpers/wechat_stage_issue.py <成品目录>/wechat/manifest.json`。结果须为 `draft_saved_readback_verified`；同一期已有草稿时它会拒绝重复新建，修改已有草稿才加 `--update-existing`。个人号没有接口发表权限，群发由负责人在后台操作。失败时保留本地稿件和错误原因，不影响其他步骤。
    - 不发邮件；网页版归档在成品目录即可。
 11. 汇报：本期篇数、重点标题和各自为什么重要、企业基础研究专报篇数与标题（没有就写没有）、成品路径、投递结果、仍受阻的来源和本期未能读到原文的重要发布。

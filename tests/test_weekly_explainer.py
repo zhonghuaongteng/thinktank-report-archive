@@ -168,3 +168,25 @@ def test_build_wechat_parses_cross_year_and_both_point_headings():
     assert build_wechat.parse_window_label("2026年12月31日—2027年1月3日 · 重点解读2篇") == ("2026-12-31", "12月31日—2027年1月3日")
     parsed = build_wechat.split_issue("# 国际科技智库周报\n\n2026年12月14日—17日\n\n## 本期要点\n\n- 要点一\n\n## 简讯\n\n内容")
     assert "要点一" in parsed["points"]
+    toc = build_wechat.build_toc_html(
+        [{"title": "中美AI算力净评估", "body": '<p class="meta">CTS · 2026-12-03</p>'}],
+        "\n### 算力与政策\n\n**欧盟聚变专利领先**\n<span class=\"meta\">JRC · 2026-12-03</span>\n正文。\n",
+        [{"title": "美企基础研究下降", "body": ""}],
+    )
+    assert "本期目录" in toc and "中美AI算力净评估" in toc and "欧盟聚变专利领先" in toc and "末篇" in toc
+
+
+def test_desktop_toc_lists_features_briefs_and_special(base):
+    (base / "2026-12-17_企业基础研究专报.md").write_text(
+        "# 企业基础研究专报\n\n2026年12月14日—17日\n\n## 重点解读\n\n### 企业基础研究样题 {#s1}\n\n正文。\n",
+        encoding="utf-8",
+    )
+    md = (
+        "# 国际科技智库周报\n\n2026年12月14日—17日 · 重点解读1篇\n\n"
+        "<div class=\"lead\"><p class=\"lead-title\">导语</p><p>概述。</p></div>\n\n"
+        "## 本期要点\n\n- **要点**：内容。[详见](#f1)\n\n"
+        f"## 重点解读\n\n### 中美AI算力净评估 {{#f1}}\n\n<p class=\"meta\">CTS · 2026-12-03 · 研究报告</p>\n\n{GOOD}\n\n正文。\n\n"
+        "## 简讯 {#briefs}\n\n### 科技政策\n\n**欧盟聚变生态报告**\n<span class=\"meta\">欧盟JRC · 2026-12-03</span>\n正文。\n"
+    )
+    _, html = render_issue.build(md, base)
+    assert "本期目录" in html and "欧盟聚变生态报告" in html and "企业基础研究样题" in html

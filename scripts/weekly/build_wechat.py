@@ -2,11 +2,11 @@
 
 用法：uv run python scripts/weekly/build_wechat.py <issue.md> <输出目录>
 
-产出：同目录有 <日期>_企业基础研究专报.md 时，专报每篇单独成文排在最前（标题以“企业基础研究｜”开头）；
-然后是导读一篇（本周要点 + 全部简讯）和每篇重点解读各一篇的公众号正文 HTML（内联样式）、
-图表 PNG、封面 JPG、本地预览 index.html，以及供
-C:/Users/WINDOWS/.codex/automations/automation-4/helpers/wechat_stage_issue.py 上传用的 manifest.json。
-重点篇的微信“阅读原文”绑定该篇第一个原文链接；导读不设原文入口，原文网址只留在 manifest 的内部清单。
+产出：固定顺序为——
+1. 第 1 篇（头条）：简报导读页（含本期目录、本期要点与全部简讯）；
+2. 中间各篇：每篇重点解读各单独成文；
+3. 最后 1 篇（压轴）：同目录有 <日期>_企业基础研究专报.md 时，将全部企业基础研究条目整合成一篇放在最后。
+重点篇的微信“阅读原文”绑定该篇第一个原文链接；简报导读与多篇整合专报不设单篇原文入口，原文网址保留在 manifest 的内部清单。
 """
 from __future__ import annotations
 
@@ -224,6 +224,52 @@ def feature_cover(page, out: Path, i: int, title: str, imgs: list[str]) -> dict:
     return {"cover_file": path}
 
 
+def extract_brief_groups(briefs_md: str) -> list[tuple[str, list[str]]]:
+    """提取简讯各分组及每条简讯标题，供简报页目录展示。"""
+    groups: list[tuple[str, list[str]]] = []
+    for part in re.split(r"^### ", briefs_md, flags=re.M)[1:]:
+        group_name, _, body = part.partition("\n")
+        group_name = re.sub(r"\s*\{#[^}]+\}\s*$", "", group_name).strip()
+        if not group_name or "未能读到原文" in group_name:
+            continue
+        titles = [m.group(1).strip() for m in re.finditer(r"^\*\*(.+?)\*\*\s*$", body, flags=re.M)]
+        if titles:
+            groups.append((group_name, titles))
+    return groups
+
+
+def build_toc_html(features: list[dict], briefs_md: str, special_features: list[dict]) -> str:
+    """生成放在简报头条页顶部的「本期目录」卡片 HTML，方便读者一眼扫全本期内容。"""
+    rows: list[str] = []
+    if features:
+        rows.append(f'<p style="font-size:14px;font-weight:700;color:{TEAL};margin:8px 0 4px;">重点解读（第 2 至 {len(features) + 1} 篇）</p>')
+        for i, feat in enumerate(features, 1):
+            meta_match = re.search(r'<p class="meta">(.*?)</p>', feat["body"])
+            inst = re.split(r"\s*[·|]\s*", meta_match.group(1), maxsplit=1)[0].strip() if meta_match else ""
+            suffix = f"（{inst}）" if inst else ""
+            rows.append(f'<p style="font-size:14.5px;line-height:1.6;color:{INK};margin:3px 0;">{i:02d}. {feat["title"]}{suffix}</p>')
+    groups = extract_brief_groups(briefs_md)
+    if groups:
+        rows.append(f'<p style="font-size:14px;font-weight:700;color:{TEAL};margin:12px 0 4px;">本期简讯（本文下半部分）</p>')
+        for gname, titles in groups:
+            rows.append(f'<p style="font-size:13.5px;font-weight:700;color:{NAVY};margin:6px 0 2px;">· {gname}（{len(titles)}则）</p>')
+            for t in titles:
+                rows.append(f'<p style="font-size:13.5px;line-height:1.55;color:#3d505c;margin:2px 0 2px 10px;">- {t}</p>')
+    if special_features:
+        pos = len(features) + 2
+        rows.append(f'<p style="font-size:14px;font-weight:700;color:{GOLD};margin:12px 0 4px;">企业基础研究专报（末篇，第 {pos} 篇整合呈现）</p>')
+        for k, feat in enumerate(special_features, 1):
+            rows.append(f'<p style="font-size:14px;line-height:1.6;color:{INK};margin:3px 0;">· {k}. {feat["title"]}</p>')
+    if not rows:
+        return ""
+    return (
+        f'<section style="margin:0 0 20px;padding:12px 14px;background:#f4f7f9;border:1px solid #d9e2e8;border-top:3px solid {NAVY};">'
+        f'<p style="font-size:16px;font-weight:700;color:{NAVY};margin:0 0 6px;">本期目录</p>'
+        + "".join(rows)
+        + "</section>"
+    )
+
+
 def parse_window_label(period: str) -> tuple[str, str]:
     """解析刊期行中的起止日期（支持同月、跨月和跨年，如 2026年12月31日—2027年1月3日）。"""
     window = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日—(?:(\d{4})年)?(?:(\d{1,2})月)?(\d{1,2})日", period)
@@ -256,22 +302,25 @@ def main() -> int:
         browser = pw.chromium.launch()
         page = browser.new_page(device_scale_factor=2)
         special = src.with_name(f"{date}_企业基础研究专报.md")
-        if special.exists():
-            for k, feat in enumerate(split_issue(special.read_text(encoding="utf-8"))["features"], 1):
-                source, urls = first_source(feat["body"])
-                html, imgs = to_wechat_html(feat["body"], special.parent, out, f"j{k}", page)
-                articles.append({"slug": f"basic-research-{k:02d}", "kind": "feature",
-                                 "title": f"企业基础研究｜{feat['title']}",
-                                 "html": html, "images": imgs, "source_url": source, "content_source_url": source,
-                                 "source_urls": urls, **feature_cover(page, out, 50 + k, feat["title"], imgs)})
-        guide_md = (f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · 简讯{issue["briefs"].count('<span class="meta">')}则</p>\n\n'
-                    f'{issue["lead"]}\n\n## 本期要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}')
+        special_features = split_issue(special.read_text(encoding="utf-8"))["features"] if special.exists() else []
+
+        # 1. 简报导读固定排在第 1 篇（头条），顶部自带「本期目录」
+        toc_html = build_toc_html(issue["features"], issue["briefs"], special_features)
+        brief_count = issue["briefs"].count('<span class="meta">')
+        special_note = f" · 另有企业基础研究专报{len(special_features)}篇（整合于末篇）" if special_features else ""
+        guide_md = (
+            f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · '
+            f'简讯{brief_count}则{special_note}</p>\n\n'
+            f'{toc_html}\n\n{issue["lead"]}\n\n## 本期要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}'
+        )
         _, guide_urls = first_source(issue["briefs"])
         html, imgs = to_wechat_html(guide_md, src.parent, out, "01", page)
         articles.append({"slug": "guide", "kind": "guide", "title": f"国际科技智库周报｜{label}",
                          "html": html, "images": imgs, "source_url": "", "content_source_url": "",
                          "source_urls": guide_urls,
-                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本期要点与简讯")})
+                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本期目录、要点与简讯")})
+
+        # 2. 中间依次排各篇重点解读
         for i, feat in enumerate(issue["features"], 2):
             source, urls = first_source(feat["body"])
             html, imgs = to_wechat_html(feat["body"], src.parent, out, f"{i:02d}", page)
@@ -279,6 +328,45 @@ def main() -> int:
                              "html": html, "images": imgs, "source_url": source, "content_source_url": source,
                              "source_urls": urls,
                              **feature_cover(page, out, i, feat["title"], imgs)})
+
+        # 3. 企业基础研究专报整合成 1 篇固定放在最后
+        if special_features:
+            if len(special_features) == 1:
+                feat = special_features[0]
+                source, urls = first_source(feat["body"])
+                html, imgs = to_wechat_html(feat["body"], special.parent, out, "j1", page)
+                br_title = f"企业基础研究｜{feat['title']}"
+                if len(br_title) > 32:
+                    br_title = br_title[:32]
+                articles.append({"slug": "basic-research", "kind": "feature", "title": br_title,
+                                 "html": html, "images": imgs, "source_url": source, "content_source_url": source,
+                                 "source_urls": urls, **feature_cover(page, out, 51, feat["title"], imgs)})
+            else:
+                parts, all_urls, all_imgs = [], [], []
+                toc_items = "".join(f"<li>{k}. {f['title']}</li>" for k, f in enumerate(special_features, 1))
+                parts.append(f'<p class="meta">{label} · 企业基础研究专报合辑（共 {len(special_features)} 篇）</p>\n'
+                             f'<ul>{toc_items}</ul>')
+                for k, feat in enumerate(special_features, 1):
+                    _, urls = first_source(feat["body"])
+                    all_urls.extend(urls)
+                    sub_html, sub_imgs = to_wechat_html(f"## {k}. {feat['title']}\n\n{feat['body']}", special.parent, out, f"j{k}", page)
+                    # 去掉子篇重复的 MASTHEAD 外壳，合并到同一篇里
+                    inner = re.sub(r'^<section style="[^"]*">' + re.escape(MASTHEAD), "", sub_html)
+                    inner = re.sub(r"</section>$", "", inner)
+                    parts.append(inner)
+                    all_imgs.extend(sub_imgs)
+                # 顶部概览用标准样式渲染
+                head_html, _ = to_wechat_html(parts[0], special.parent, out, "j0", page)
+                head_inner = re.sub(r'^<section style="[^"]*">' + re.escape(MASTHEAD), "", head_html)
+                head_inner = re.sub(r"</section>$", "", head_inner)
+                combined_html = f'<section style="{STYLE["section"]}">{MASTHEAD}{head_inner}' + "".join(parts[1:]) + "</section>"
+                br_title = f"企业基础研究专报｜{label}（{len(special_features)}篇）"
+                if len(br_title) > 32:
+                    br_title = f"企业基础研究专报｜{label}"
+                articles.append({"slug": "basic-research", "kind": "guide", "title": br_title,
+                                 "html": combined_html, "images": all_imgs, "source_url": "", "content_source_url": "",
+                                 "source_urls": list(dict.fromkeys(all_urls)),
+                                 **feature_cover(page, out, 51, f"企业基础研究专报（{len(special_features)}篇）", all_imgs)})
         browser.close()
     if len(articles) > 8:
         raise SystemExit(f"公众号一次最多8篇，本期{len(articles)}篇：减少重点篇数，企业基础研究专报不减。")
