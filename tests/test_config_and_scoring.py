@@ -127,6 +127,14 @@ class ConfigAndScoringTests(unittest.TestCase):
         for slug in {"raeng", "nesta", "rieti", "bis-innovation-hub", "ukri", "rori",
                      "kistep", "ncses", "nasem", "epoch-ai"}:
             self.assertEqual({item.batch for item in institutions if item.slug == slug}, {1}, slug)
+        for slug in {"cts", "iaps", "eto", "metr", "uk-aisi", "sipri", "piie", "iea", "wipo",
+                     "mit-futuretech", "good-science-project", "rathenau", "erc", "nsf",
+                     "nist", "darpa", "uk-aria", "sprind"}:
+            self.assertEqual({item.batch for item in institutions if item.slug == slug}, {1}, slug)
+        for slug in {"rhodium", "nti"}:
+            self.assertEqual({item.batch for item in institutions if item.slug == slug}, {3}, slug)
+        cts = next(item for item in institutions if item.slug == "cts")
+        self.assertIn("https://techstatecraft.org/research-sitemap.xml", cts.sitemap_urls)
         self.assertEqual(
             {item.institution_type for item in institutions if item.slug == "gartner"},
             {"commercial_research"},

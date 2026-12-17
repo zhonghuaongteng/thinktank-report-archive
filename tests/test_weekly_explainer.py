@@ -103,3 +103,68 @@ def test_too_many_academic_papers_stop(base, n_feat, n_brief):
 def test_academic_limits_allow_few_and_exempt_basic_research_report(base):
     render_issue.build(academic_issue("国际科技智库周报", 1, 1), base)
     render_issue.build(academic_issue("企业基础研究专报", 3, 0), base)
+
+
+def multi_feature_issue(title: str, specs: list[tuple[str, str, str]]) -> str:
+    feats = "".join(
+        f"### {ftitle} {{#f{i}}}\n\n<p class=\"meta\">{meta}</p>\n\n{GOOD}\n\n正文。{extra}\n\n"
+        for i, (ftitle, meta, extra) in enumerate(specs, 1)
+    )
+    return f"# {title}\n\n2026年12月14日—17日 · 重点解读{len(specs)}篇\n\n## 本期要点\n\n- **要点**：摘要。[详见](#f1)\n\n## 重点解读\n\n{feats}"
+
+
+def test_feature_count_cap_stops_over_three_and_exempts_special(base):
+    four = [(f"报告{i}", f"机构{i} · 2026-12-17 · 研究报告", "") for i in range(1, 5)]
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(multi_feature_issue("国际科技智库周报", four), base)
+    assert "重点解读篇数过多" in str(err.value)
+    render_issue.build(multi_feature_issue("企业基础研究专报", four), base)
+
+
+def test_same_institution_allows_two_and_blocks_three(base):
+    two = [
+        ("八经济体产业政策支出比较", "美国战略与国际问题研究中心（CSIS） · 2026-12-08 · 研究报告", ""),
+        ("中国生物技术创新提速与西方互依", "美国战略与国际问题研究中心（CSIS） · 2026-12-11 · 专题研究报告", ""),
+    ]
+    _, html = render_issue.build(multi_feature_issue("国际科技智库周报", two), base)
+    assert "值得细读的发现" in html
+    three = two + [("第三篇报告", "CSIS · 2026-12-12 · 报告", "")]
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(multi_feature_issue("国际科技智库周报", three), base)
+    assert "同一机构重点解读超过上限" in str(err.value)
+
+
+@pytest.mark.parametrize("pub", ["Anthropic", "美国Anthropic", "OpenAI", "NVIDIA", "微软", "谷歌DeepMind"])
+def test_single_company_self_report_blocked_from_features(base, pub):
+    specs = [("研发提速越过两倍线，推迟下一代主预训练", f"{pub} · 2026-12-10 · 专项风险评估", "")]
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(multi_feature_issue("国际科技智库周报", specs), base)
+    assert "单一商业企业" in str(err.value)
+    render_issue.build(multi_feature_issue("企业基础研究专报", specs), base)
+
+
+def test_general_ai_usage_survey_blocked_while_strategic_ai_allowed(base):
+    usage = [("经合组织62国调查：AI用得广，但仍用得浅", "经合组织（OECD） · 2026-12-11 · 政策调查报告", "")]
+    with pytest.raises(SystemExit) as err:
+        render_issue.build(multi_feature_issue("国际科技智库周报", usage), base)
+    assert "使用率或普及率调查" in str(err.value)
+
+    strategic = [
+        ("中美AI算力净评估：量化全球算力分布", "科技与治国方略中心（CTS） · 2026-12-03 · 深度评估报告", ""),
+        ("生成式AI时代，基金评审还能区分科学卓越吗", "研究之研究研究所（RoRI） · 2026-12-08 · 科技政策实证研究",
+         " [原文](https://doi.org/10.1073/pnas.2623433123)"),
+        ("另有一篇重磅工作论文", "美国国家经济研究局（NBER） · 2026-12-10 · 工作论文36099",
+         " [原文](https://www.nber.org/papers/w36099)"),
+    ]
+    render_issue.build(multi_feature_issue("国际科技智库周报", strategic), base)
+
+
+def test_build_wechat_parses_cross_year_and_both_point_headings():
+    bw_spec = importlib.util.spec_from_file_location("build_wechat", ROOT / "scripts/weekly/build_wechat.py")
+    build_wechat = importlib.util.module_from_spec(bw_spec)
+    bw_spec.loader.exec_module(build_wechat)
+    assert build_wechat.parse_window_label("2026年12月14日—17日 · 重点解读2篇") == ("2026-12-14", "12月14日—17日")
+    assert build_wechat.parse_window_label("2026年11月30日—12月6日 · 重点解读3篇") == ("2026-11-30", "11月30日—12月6日")
+    assert build_wechat.parse_window_label("2026年12月31日—2027年1月3日 · 重点解读2篇") == ("2026-12-31", "12月31日—2027年1月3日")
+    parsed = build_wechat.split_issue("# 国际科技智库周报\n\n2026年12月14日—17日\n\n## 本期要点\n\n- 要点一\n\n## 简讯\n\n内容")
+    assert "要点一" in parsed["points"]

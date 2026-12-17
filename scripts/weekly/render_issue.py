@@ -4,7 +4,7 @@
 
 正文约定（重点解读见 briefs/weekly/样刊/样刊.md，其余见 briefs/weekly/2026/2026-12-06）：
 - 首行 `# 标题`，第二段为刊期说明；随后可有 `<div class="lead">` 导语块。
-- `## 本周要点` 下的列表渲染为“值得细读的发现”；`## 重点解读` 下每个 `### 标题 {#锚点}` 为一篇，
+- `## 本期要点`（兼容 `## 本周要点`）下的列表渲染为“值得细读的发现”；`## 重点解读` 下每个 `### 标题 {#锚点}` 为一篇，
   必须有且只有一个 `<div class="explain">` 图解块（一句白话结论、一张图解、“最重要的几句话”三至五条），
   正文可有一至四幅 `<figure class="scene">` 插画、`####` 小标题；图片路径相对正文所在目录；
   `## 简讯` 下用 `###` 分组。
@@ -95,15 +95,77 @@ def embed(soup: BeautifulSoup, base: Path) -> None:
 
 
 SAY_MAX, POINT_MAX, SCENE_MAX = 30, 60, 4
+FEATURE_MAX, INSTITUTION_FEATURE_MAX = 3, 2
 SIGNPOST = re.compile(r"背景|局限|没有证明|边界|不足之处")
 ACADEMIC = re.compile(r"论文|讨论文件|预印本|期刊|working paper|discussion paper|nber\.org/papers|arxiv\.org|ssrn\.com|escholarship\.org|doi\.org", re.I)
+POLICY_EMPIRICAL_INST = re.compile(r"RoRI|研究之研究研究所|研究的研究研究所|Good Science Project|优良科学计划", re.I)
+POLICY_EMPIRICAL_TAG = re.compile(r"科技政策实证|科研评价实证|资助机制实证")
+SINGLE_COMPANY_PUBLISHER = re.compile(
+    r"^(?:(?:美国|中国|英国|法国)\s*)?(?:Anthropic|OpenAI|Google(?:\s*DeepMind)?|谷歌(?:\s*DeepMind)?|DeepMind|"
+    r"Meta(?:\s*AI)?|Microsoft|微软|NVIDIA|英伟达|xAI|DeepSeek|Mistral(?:\s*AI)?|"
+    r"Amazon|亚马逊|Apple|苹果|ByteDance|字节跳动|Alibaba|阿里(?:巴巴)?|Tencent|腾讯|Huawei|华为)(?:\b|公司|（|\(|$)",
+    re.I,
+)
+USAGE_SURVEY_AI = re.compile(r"AI|人工智能|生成式|大模型|聊天机器人|GenAI|ChatGPT", re.I)
+USAGE_SURVEY_SIGNAL = re.compile(r"用得广|用得浅|使用率|普及率|使用习惯|公众调查|受访成年人|消费者调查|AI adoption is widespread|chatbot usage", re.I)
+STRATEGIC_EXEMPT = re.compile(r"研发|科研|算力|芯片|半导体|光刻|战略|产业政策|产业竞争|资助|评审|管制|供应链|聚变|量子|生物技术|出口|预算|立法")
 ACADEMIC_FEATURE_MAX, ACADEMIC_BRIEF_MAX = 1, 1
 
 
 def is_academic(meta, scope) -> bool:
     """按 meta 行写的类型和原文网址判断是否学术论文（工作论文、期刊论文、预印本）。"""
+    meta_text = meta.get_text(" ", strip=True) if meta else ""
+    if POLICY_EMPIRICAL_INST.search(meta_text) and POLICY_EMPIRICAL_TAG.search(meta_text):
+        return False
     links = " ".join(a.get("href", "") for a in scope.find_all("a"))
-    return bool(ACADEMIC.search((meta.get_text() if meta else "") + " " + links))
+    return bool(ACADEMIC.search(meta_text + " " + links))
+
+
+def _normalize_institution(meta) -> str:
+    text = meta.get_text(" ", strip=True) if meta else ""
+    raw = re.split(r"\s*[·|]\s*", text, maxsplit=1)[0].strip()
+    paren = re.search(r"[（(]\s*([A-Za-z][A-Za-z0-9.\-]{1,15})\b", raw)
+    if paren:
+        return paren.group(1).upper()
+    cleaned = re.sub(r"[（(][^）)]*[）)]", "", raw).strip()
+    return cleaned.upper() if re.fullmatch(r"[A-Za-z0-9.\-\s]+", cleaned) else cleaned
+
+
+def check_feature_selection(title: str, features: list[tuple[str, object]]) -> None:
+    """守卫主刊重点选材红线：篇数上限、单机构上限、单企动态与大众AI使用率调查排除。"""
+    if title.startswith("企业基础研究专报"):
+        return
+    if len(features) > FEATURE_MAX:
+        raise SystemExit(
+            f"重点解读篇数过多：本期 {len(features)} 篇（一周两报每期最多 {FEATURE_MAX} 篇，一般 2 篇、宁缺毋滥）。"
+            "请精简为最具战略深度的 2 至 3 篇，其余改为简讯（见 docs/weekly_sop.md“选材”）。"
+        )
+    inst_counts: dict[str, int] = {}
+    for feat_title, wrap in features:
+        meta = wrap.select_one("p.meta")
+        meta_text = meta.get_text(" ", strip=True) if meta else ""
+        raw_inst = re.split(r"\s*[·|]\s*", meta_text, maxsplit=1)[0].strip()
+        inst = _normalize_institution(meta)
+        if inst:
+            inst_counts[inst] = inst_counts.get(inst, 0) + 1
+            if SINGLE_COMPANY_PUBLISHER.search(raw_inst) or SINGLE_COMPANY_PUBLISHER.search(inst):
+                raise SystemExit(
+                    f"重点《{feat_title}》发布方为单一商业企业（{raw_inst or inst}）：单一企业研发动态或内部自评不进重点解读；"
+                    "确属行业影响可改写为简讯，重点请换成智库、政府或国际组织的深度研究（见 docs/weekly_sop.md“选材”）。"
+                )
+        head_text = f"{feat_title} {meta_text}"
+        if USAGE_SURVEY_AI.search(head_text) and USAGE_SURVEY_SIGNAL.search(head_text) and not STRATEGIC_EXEMPT.search(feat_title):
+            raise SystemExit(
+                f"重点《{feat_title}》属于一般性公众/职场 AI 使用率或普及率调查，与科技战略和科技政策关联弱："
+                "请移入简讯或删除，换入技术深度测算、科技战略竞争或科研资助改革报告（见 docs/weekly_sop.md“选材”）。"
+            )
+    over = [(k, v) for k, v in inst_counts.items() if v > INSTITUTION_FEATURE_MAX]
+    if over:
+        detail = "、".join(f"{k}（{v}篇）" for k, v in over)
+        raise SystemExit(
+            f"同一机构重点解读超过上限：{detail}（单期同一机构最多 {INSTITUTION_FEATURE_MAX} 篇，且须分属不同领域）。"
+            "请保留最有分量的至多 2 篇，其余移入简讯（见 docs/weekly_sop.md“选材”）。"
+        )
 
 
 def check_academic(title: str, features: list, briefs) -> None:
@@ -186,14 +248,14 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
     soup = BeautifulSoup(html, "html.parser")
     h1 = soup.find("h1")
     title = h1.get_text(strip=True)
-    h1.insert_before(new(soup, "p", "kicker", "GLOBAL TECH THINK TANK WATCH · 每周研究"))
+    h1.insert_before(new(soup, "p", "kicker", "GLOBAL TECH THINK TANK WATCH · 周三 / 周日"))
     h1.find_next_sibling("p")["class"] = ["issue-meta"]
 
     features, groups, feature_wraps, briefs_box = [], [], [], None
     for h2 in soup.find_all("h2"):
         name = h2.get_text(strip=True)
         nodes = section_after(h2)
-        if name.startswith("本周要点"):
+        if name.startswith(("本期要点", "本周要点")):
             h2.string = "值得细读的发现"
             ul = next((n for n in nodes if getattr(n, "name", None) == "ul"), None)
             if ul:
@@ -240,6 +302,7 @@ def build(md_text: str, base: Path) -> tuple[str, str]:
             groups = [(g.get("id", ""), g.get_text(strip=True)) for g in box.find_all("h3")]
             briefs_box = box
 
+    check_feature_selection(title, [(t, w) for (_, t), w in zip(features, feature_wraps)])
     check_academic(title, feature_wraps, briefs_box)
     nav = new(soup, "div", "nav")
     ol = soup.new_tag("ol")

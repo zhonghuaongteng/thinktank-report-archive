@@ -44,14 +44,14 @@ def sha(path: Path) -> str:
 
 
 def split_issue(md_text: str) -> dict:
-    """拆出刊期行、本周要点、各篇重点和简讯。"""
+    """拆出刊期行、本期要点、各篇重点和简讯。"""
     period = md_text.split("\n\n", 2)[1].strip()
     sections = re.split(r"^## ", md_text, flags=re.M)
     lead = re.search(r'<div class="lead">.*?</div>', md_text, flags=re.S)
     found = {"period": period, "lead": lead.group(0) if lead else "", "points": "", "features": [], "briefs": ""}
     for sec in sections[1:]:
         head, _, body = sec.partition("\n")
-        if head.startswith("本周要点"):
+        if head.startswith(("本期要点", "本周要点")):
             found["points"] = body
         elif head.startswith("重点解读"):
             for part in re.split(r"^### ", body, flags=re.M)[1:]:
@@ -212,7 +212,7 @@ def feature_cover(page, out: Path, i: int, title: str, imgs: list[str]) -> dict:
     """重点篇封面：把整张图解放在 2.35:1 的纸色底上，图上的标注不被裁掉；没有图解时用标题封面。"""
     explain = next((x for x in imgs if x.endswith("-explain.jpg")), None)
     if not explain:
-        return {"cover_file": render_cover(page, out, f"cover-{i:02d}", "这事有研究 · 本周研究", title)}
+        return {"cover_file": render_cover(page, out, f"cover-{i:02d}", "这事有研究 · 本期研究", title)}
     from PIL import Image
 
     im = Image.open(out / explain).convert("RGB")
@@ -222,6 +222,22 @@ def feature_cover(page, out: Path, i: int, title: str, imgs: list[str]) -> dict:
     path = f"images/cover-{i:02d}.jpg"
     cover.save(out / path, "JPEG", quality=90)
     return {"cover_file": path}
+
+
+def parse_window_label(period: str) -> tuple[str, str]:
+    """解析刊期行中的起止日期（支持同月、跨月和跨年，如 2026年12月31日—2027年1月3日）。"""
+    window = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日—(?:(\d{4})年)?(?:(\d{1,2})月)?(\d{1,2})日", period)
+    if not window:
+        raise SystemExit(f"刊期行缺少可识别的日期窗口：{period}")
+    y, m, d1, y2, m2, d2 = window[0]
+    cross_year = bool(y2 and y2 != y)
+    label = (
+        f"{int(m)}月{int(d1)}日—"
+        + (f"{y2}年" if cross_year else "")
+        + (f"{int(m2)}月" if m2 and (m2 != m or cross_year) else "")
+        + f"{int(d2)}日"
+    )
+    return f"{y}-{int(m):02d}-{int(d1):02d}", label
 
 
 def main() -> int:
@@ -234,10 +250,7 @@ def main() -> int:
     (out / "images").mkdir(parents=True, exist_ok=True)
     date = re.match(r"\d{4}-\d{2}-\d{2}", src.name).group(0)
     issue = split_issue(src.read_text(encoding="utf-8"))
-    # 窗口可跨月，如“2026年11月30日—12月6日”
-    window = re.findall(r"(\d{4})年(\d{1,2})月(\d{1,2})日—(?:(\d{1,2})月)?(\d{1,2})日", issue["period"])
-    y, m, d1, m2, d2 = window[0]
-    label = f"{int(m)}月{int(d1)}日—" + (f"{int(m2)}月" if m2 and m2 != m else "") + f"{int(d2)}日"
+    window_start, label = parse_window_label(issue["period"])
     articles = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -252,13 +265,13 @@ def main() -> int:
                                  "html": html, "images": imgs, "source_url": source, "content_source_url": source,
                                  "source_urls": urls, **feature_cover(page, out, 50 + k, feat["title"], imgs)})
         guide_md = (f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · 简讯{issue["briefs"].count('<span class="meta">')}则</p>\n\n'
-                    f'{issue["lead"]}\n\n## 本周要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}')
+                    f'{issue["lead"]}\n\n## 本期要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}')
         _, guide_urls = first_source(issue["briefs"])
         html, imgs = to_wechat_html(guide_md, src.parent, out, "01", page)
         articles.append({"slug": "guide", "kind": "guide", "title": f"国际科技智库周报｜{label}",
                          "html": html, "images": imgs, "source_url": "", "content_source_url": "",
                          "source_urls": guide_urls,
-                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本周要点与简讯")})
+                         "cover_file": render_cover(page, out, "cover-01", f"国际科技智库周报 · {label}", "本期要点与简讯")})
         for i, feat in enumerate(issue["features"], 2):
             source, urls = first_source(feat["body"])
             html, imgs = to_wechat_html(feat["body"], src.parent, out, f"{i:02d}", page)
@@ -287,7 +300,7 @@ def main() -> int:
     (out / "index.html").write_text('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
                                     '<body style="max-width:430px;margin:0 auto;padding:12px">' + "".join(index_parts),
                                     encoding="utf-8")
-    manifest = {"account_name": ACCOUNT, "business_date": date, "window": [f"{y}-{int(m):02d}-{int(d1):02d}", date],
+    manifest = {"account_name": ACCOUNT, "business_date": date, "window": [window_start, date],
                 "edition": "claude-weekly-v1", "link_policy": "original_read_more_v1",
                 "draft_upload_approved": True, "publication_state": "reviewed_for_draft_only",
                 "article_count": len(articles), "articles": manifest_articles, "reviewed_files_sha256": reviewed}
