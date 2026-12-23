@@ -9,7 +9,8 @@ from pathlib import Path
 
 import httpx
 
-from .audit import write_audit_report, write_editorial_review_queue
+from .audit import write_audit_report, write_beyond_horizon_queue, write_editorial_review_queue
+from .beyond_horizon import load_archived_urls, load_cognitive_profile, load_learning_log
 from .interests import load_research_interests
 from .archive import write_article
 from .brief import (
@@ -42,7 +43,9 @@ from .scoring import score_candidate
 from .state import ArticleState
 
 
-DEFAULT_CONFIG = Path("config")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = REPO_ROOT / "config"
+DEFAULT_STATE_DIR = REPO_ROOT / "state"
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 DEFAULT_BACKFILL_LOOKBACK_YEARS = 3
 DEFAULT_DAILY_LOOKBACK_DAYS = 30
@@ -462,12 +465,28 @@ def audit(args: argparse.Namespace) -> int:
         lookback_days=getattr(args, "lookback_days", DEFAULT_WEEKLY_LOOKBACK_DAYS),
         institutions=selected,
     )
+    interests = load_research_interests(DEFAULT_CONFIG / "research_interests.yaml")
     review_path = write_editorial_review_queue(
         output.with_name(output.stem + "_editorial_review.csv"), raw_scored, run_date,
         lookback_days=getattr(args, "lookback_days", DEFAULT_WEEKLY_LOOKBACK_DAYS),
-        interests=load_research_interests(DEFAULT_CONFIG / "research_interests.yaml"),
+        interests=interests,
     )
     print(f"editorial_review={review_path} raw_candidates={len(raw_scored)} profile_candidates={len(scored)}")
+    profile_path = DEFAULT_CONFIG / "reader_cognitive_profile.yaml"
+    if profile_path.exists():
+        bh_profile = load_cognitive_profile(profile_path)
+        bh_log = load_learning_log(DEFAULT_STATE_DIR / "beyond_horizon_log.yaml")
+        archived = load_archived_urls(DEFAULT_STATE_DIR / "articles.sqlite")
+        bh_path, bh_count = write_beyond_horizon_queue(
+            output.with_name(output.stem + "_beyond_horizon.csv"),
+            raw_scored,
+            run_date,
+            bh_profile,
+            interests=interests,
+            learning_log=bh_log,
+            archived_urls=archived,
+        )
+        print(f"beyond_horizon={bh_path} beyond_horizon_candidates={bh_count}")
     print(f"audit_date={run_date} institutions={len(selected)} candidates={len(scored)} report={path}")
     return 0
 

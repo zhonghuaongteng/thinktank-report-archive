@@ -144,8 +144,8 @@ STRONG_TECH_GOVERNANCE_KEYWORDS = {
 def _contains_keyword(text: str, keyword: str) -> bool:
     if not keyword:
         return False
-    needle = keyword.lower()
-    haystack = text.lower()
+    needle = re.sub(r"[\u2010-\u2015\u2212]", "-", keyword).lower()
+    haystack = re.sub(r"[\u2010-\u2015\u2212]", "-", text).lower()
     if re.search(r"[\u4e00-\u9fff]", keyword):
         return needle in haystack
     match = re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", haystack)

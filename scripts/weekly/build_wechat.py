@@ -1,16 +1,19 @@
 """把一期周报正文（Markdown）编排成公众号“这事有研究”的多图文草稿包。
 
-用法：uv run python scripts/weekly/build_wechat.py <issue.md> <输出目录>
+用法：uv run python scripts/weekly/build_wechat.py <issue.md> <输出目录> [--allow-missing-horizon]
 
 产出：固定顺序为——
 1. 第 1 篇（头条）：简报导读页（含本期目录、本期要点与全部简讯）；
 2. 中间各篇：每篇重点解读各单独成文；
-3. 最后 1 篇（压轴）：同目录有 <日期>_企业基础研究专报.md 时，将全部企业基础研究条目整合成一篇放在最后。
-重点篇的微信“阅读原文”绑定该篇第一个原文链接；简报导读与多篇整合专报不设单篇原文入口，原文网址保留在 manifest 的内部清单。
+3. 倒数第 2 篇（如有）：同目录有 <日期>_企业基础研究专报.md 时，将全部企业基础研究条目整合成一篇；
+4. 最后 1 篇（压轴，2026-12-23 起每期必备）：同目录有 <日期>_视野之外.md 时，先通过桌面渲染守卫校验再作为压轴末篇单发（附核心原理 3 题检验与文末隔空极简核对要点）。
+重点篇与《视野之外》的微信“阅读原文”绑定该篇第一个官方原文链接；简报导读与多篇整合专报不设单篇原文入口，原文网址保留在 manifest 的内部清单。
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
+import importlib.util
 import json
 import re
 import sys
@@ -21,6 +24,8 @@ import markdown
 from bs4 import BeautifulSoup
 
 ACCOUNT = "这事有研究"
+HORIZON_REQUIRED_SINCE = "2026-12-23"
+ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 NAVY, TEAL, GOLD, INK, MUTED = "#173448", "#176b70", "#b47721", "#293d49", "#687b86"
 STYLE = {
     "section": f"font-family:system-ui,-apple-system,Microsoft YaHei,sans-serif;font-size:17px;line-height:1.85;color:{INK};word-wrap:break-word;",
@@ -39,6 +44,13 @@ MASTHEAD = (f'<section style="padding:12px 16px;margin:0 0 22px;background:{NAVY
             f'<span style="color:#a8c9ca;font-size:11px;letter-spacing:1px;"> / 国际科技智库周报</span></p></section>')
 
 
+def _load_render_issue():
+    spec = importlib.util.spec_from_file_location("render_issue", Path(__file__).with_name("render_issue.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -53,7 +65,7 @@ def split_issue(md_text: str) -> dict:
         head, _, body = sec.partition("\n")
         if head.startswith(("本期要点", "本周要点")):
             found["points"] = body
-        elif head.startswith("重点解读"):
+        elif head.startswith(("重点解读", "认知拓展")):
             for part in re.split(r"^### ", body, flags=re.M)[1:]:
                 title_line, _, text = part.partition("\n")
                 title = re.sub(r"\s*\{#[^}]+\}\s*$", "", title_line).strip()
@@ -82,19 +94,65 @@ def is_risky_wechat_host(url: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in RISKY_WECHAT_HOSTS)
 
 
-def first_source(body: str) -> tuple[str, list[str]]:
-    urls = re.findall(r"\]\((https?://[^)\s]+)\)", body)
-    origin_line = re.search(r"^原文：.*$", body, flags=re.M)
-    origin_urls = re.findall(r"\]\((https?://[^)\s]+)\)", origin_line.group(0)) if origin_line else urls
-    safe_html = [u for u in origin_urls if not is_risky_wechat_host(u) and not urlsplit(u).path.lower().endswith(".pdf")]
-    safe_any = [u for u in origin_urls if not is_risky_wechat_host(u)]
-    chosen = (safe_html[0] if safe_html else (safe_any[0] if safe_any else (origin_urls[0] if origin_urls else "")))
+def valid_wechat_source_url(url: str, article_url: bool = False) -> bool:
+    if not isinstance(url, str) or not url.strip() or re.search(r"[\s\x00-\x1f\x7f]", url.strip()):
+        return False
+    try:
+        parsed = urlsplit(url.strip())
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+            return False
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        _ = parsed.port
+        if article_url and (parsed.fragment or (parsed.path in {"", "/"} and not parsed.query)):
+            return False
+        return True
+    except ValueError:
+        return False
+
+
+def _resolve_local_image(src_dir: Path, rel_src: str) -> Path:
+    base = src_dir.resolve()
+    try:
+        path = (base / rel_src).resolve(strict=True)
+    except OSError as exc:
+        raise SystemExit(f"图片文件不存在或不可读：{rel_src}") from exc
+    if not path.is_relative_to(base):
+        raise SystemExit(f"禁止读取当期目录之外的本地图片：{rel_src}")
+    if path.suffix.lower() not in ALLOWED_IMAGE_EXTS:
+        raise SystemExit(f"不支持的图片格式（{path.suffix}）：{rel_src}")
+    return path
+
+
+def first_source(body: str, *, require_origin: bool = False) -> tuple[str, list[str]]:
+    """通过 Markdown→DOM 完整提取链接（兼容括号 URL 与 HTML <a>），校验微信“阅读原文”规范。"""
+    soup = BeautifulSoup(markdown.markdown(body, extensions=["extra"]), "html.parser")
+    all_urls = [
+        (a.get("href") or "").strip()
+        for a in soup.find_all("a")
+        if valid_wechat_source_url((a.get("href") or "").strip())
+    ]
+    origin_p = next((p for p in soup.find_all("p") if p.get_text(" ", strip=True).startswith("原文：")), None)
+    origin_urls = [
+        (a.get("href") or "").strip()
+        for a in (origin_p.find_all("a") if origin_p else [])
+        if valid_wechat_source_url((a.get("href") or "").strip())
+    ]
+    if require_origin and not origin_urls:
+        raise SystemExit("缺少标准“原文：”段落或其中无有效 http/https 链接，无法绑定微信“阅读原文”。")
+    pool = origin_urls if origin_urls else ([] if require_origin else all_urls)
+    valid_article_urls = [u for u in pool if valid_wechat_source_url(u, article_url=True)]
+    safe_html = [u for u in valid_article_urls if not is_risky_wechat_host(u) and not urlsplit(u).path.lower().endswith(".pdf")]
+    safe_any = [u for u in valid_article_urls if not is_risky_wechat_host(u)]
+    chosen = safe_html[0] if safe_html else (safe_any[0] if safe_any else (pool[0] if pool else ""))
+    if require_origin and not valid_wechat_source_url(chosen, article_url=True):
+        raise SystemExit(f"微信“阅读原文”链接不合规（禁止带 # 片段、裸首页或非法地址）：{chosen}")
     if chosen and is_risky_wechat_host(chosen):
         raise SystemExit(
             f"微信“阅读原文”禁止绑定公共云存储或资产CDN直链（会触发微信安全风险拦截）：{chosen}\n"
             f"处理办法：请将该报告在发布机构官网的正式网页地址放在“原文：”行第一个链接位置。"
         )
-    return chosen, list(dict.fromkeys(urls))
+    return chosen, list(dict.fromkeys(all_urls))
 
 
 def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) -> tuple[str, list[str]]:
@@ -126,7 +184,7 @@ def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) ->
         say.string = ex.select_one(".explain-say").get_text(strip=True)
         box.append(say)
         name = f"images/{prefix}-explain.jpg"
-        (out / name).write_bytes((src_dir / ex.find("img")["src"]).read_bytes())
+        (out / name).write_bytes(_resolve_local_image(src_dir, ex.find("img")["src"]).read_bytes())
         box.append(soup.new_tag("img", src=name, style=STYLE["img"] + "margin:0;"))
         images.append(name)
         for k, li in enumerate(ex.select("ul > li"), 1):
@@ -147,7 +205,7 @@ def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) ->
         ex.replace_with(box)
     for k, fig in enumerate(soup.select("figure.scene"), 1):
         name = f"images/{prefix}-scene{k}.jpg"
-        (out / name).write_bytes((src_dir / fig.find("img")["src"]).read_bytes())
+        (out / name).write_bytes(_resolve_local_image(src_dir, fig.find("img")["src"]).read_bytes())
         box = soup.new_tag("section", style="margin:18px 0;")
         box.append(soup.new_tag("img", src=name, style=STYLE["img"] + "margin:0;"))
         fig.replace_with(box)
@@ -166,6 +224,43 @@ def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) ->
             q.string = para.get_text()
             box.append(q)
         lead.replace_with(box)
+    # 视野之外：核心原理检验卡片 + 微信不支持 <details> 折叠，转为充分留白隔空后的极简核对要点。
+    for quiz in soup.select("div.quiz"):
+        qbox = soup.new_tag("section", style=f"margin:24px 0 12px;padding:14px 14px 12px;background:#f4f8f9;border:1px solid #d2e0e5;border-top:4px solid {TEAL};")
+        qhead = quiz.find(["h4", "h3"])
+        qh = soup.new_tag("p", style=f"font-size:18px;font-weight:700;color:{NAVY};margin:0 0 10px;")
+        qh.string = qhead.get_text(strip=True) if qhead else "核心原理检验（3题）"
+        qbox.append(qh)
+        q_ol = next((child for child in quiz.children if getattr(child, "name", None) == "ol"), None)
+        if q_ol:
+            for idx, li in enumerate(q_ol.find_all("li", recursive=False), 1):
+                qp = soup.new_tag("p", style=f"font-size:16px;line-height:1.75;color:{INK};margin:10px 0;")
+                num = soup.new_tag("span", style=f"font-weight:700;color:{TEAL};")
+                num.string = f"{idx}. "
+                qp.append(num)
+                for child in list(li.contents):
+                    qp.append(child.extract())
+                qbox.append(qp)
+        ans_box = quiz.select_one("details.quiz-answers")
+        if ans_box:
+            sep = soup.new_tag("section", style="margin:64px 0 0;padding-top:18px;border-top:1px dashed #b9cdd4;")
+            hint = soup.new_tag("p", style=f"font-size:13px;color:{MUTED};text-align:center;margin:0 0 14px;")
+            hint.string = "▼ 先合上屏幕独立作答，再向下滑核对极简要点 ▼"
+            sep.append(hint)
+            ans_card = soup.new_tag("section", style="padding:10px 12px;background:#f8fafb;border-radius:3px;")
+            ans_ol = ans_box.find("ol")
+            if ans_ol:
+                for idx, li in enumerate(ans_ol.find_all("li", recursive=False), 1):
+                    ap = soup.new_tag("p", style="font-size:14px;line-height:1.7;color:#4a5d68;margin:6px 0;")
+                    atag = soup.new_tag("span", style=f"font-weight:700;color:{NAVY};")
+                    atag.string = f"要点{idx}："
+                    ap.append(atag)
+                    for child in list(li.contents):
+                        ap.append(child.extract())
+                    ans_card.append(ap)
+            sep.append(ans_card)
+            qbox.append(sep)
+        quiz.replace_with(qbox)
     # 简讯段落形如“**标题** <span class=meta>机构·日期</span> 正文”，拆成标题、说明、正文三段。
     for p in list(soup.find_all("p")):
         kids = [k for k in p.contents if not (isinstance(k, str) and not k.strip())]
@@ -196,6 +291,18 @@ def to_wechat_html(md_body: str, src_dir: Path, out: Path, prefix: str, page) ->
     return f'<section style="{STYLE["section"]}">{MASTHEAD}{soup}</section>', images
 
 
+def estimate_uploaded_html_length(html: str, kind: str, image_count: int) -> int:
+    """估算经 wechat_stage_issue.py 替换链接、追加阅读原文提示和替换为 mmbiz 图片地址后的字符长度。"""
+    soup = BeautifulSoup(html, "html.parser")
+    for a in list(soup.find_all("a")):
+        span = soup.new_tag("span")
+        span.string = a.get_text()
+        a.replace_with(span)
+    extra = 80 if kind == "feature" else 0
+    extra += image_count * 140
+    return len(str(soup)) + extra
+
+
 def render_cover(page, out: Path, name: str, kicker: str, title: str) -> str:
     """封面 900×383（2.35:1），标题居中，方形裁切也能看全。"""
     path = f"images/{name}.jpg"
@@ -208,11 +315,11 @@ def render_cover(page, out: Path, name: str, kicker: str, title: str) -> str:
     return path
 
 
-def feature_cover(page, out: Path, i: int, title: str, imgs: list[str]) -> dict:
+def feature_cover(page, out: Path, i: int, title: str, imgs: list[str], kicker: str = "这事有研究 · 本期研究") -> dict:
     """重点篇封面：把整张图解放在 2.35:1 的纸色底上，图上的标注不被裁掉；没有图解时用标题封面。"""
     explain = next((x for x in imgs if x.endswith("-explain.jpg")), None)
     if not explain:
-        return {"cover_file": render_cover(page, out, f"cover-{i:02d}", "这事有研究 · 本期研究", title)}
+        return {"cover_file": render_cover(page, out, f"cover-{i:02d}", kicker, title)}
     from PIL import Image
 
     im = Image.open(out / explain).convert("RGB")
@@ -238,8 +345,14 @@ def extract_brief_groups(briefs_md: str) -> list[tuple[str, list[str]]]:
     return groups
 
 
-def build_toc_html(features: list[dict], briefs_md: str, special_features: list[dict]) -> str:
+def build_toc_html(
+    features: list[dict],
+    briefs_md: str,
+    special_features: list[dict],
+    horizon_features: list[dict] | None = None,
+) -> str:
     """生成放在简报头条页顶部的「本期目录」卡片 HTML，方便读者一眼扫全本期内容。"""
+    horizon_features = horizon_features or []
     rows: list[str] = []
     if features:
         rows.append(f'<p style="font-size:14px;font-weight:700;color:{TEAL};margin:8px 0 4px;">重点解读（第 2 至 {len(features) + 1} 篇）</p>')
@@ -257,9 +370,15 @@ def build_toc_html(features: list[dict], briefs_md: str, special_features: list[
                 rows.append(f'<p style="font-size:13.5px;line-height:1.55;color:#3d505c;margin:2px 0 2px 10px;">- {t}</p>')
     if special_features:
         pos = len(features) + 2
-        rows.append(f'<p style="font-size:14px;font-weight:700;color:{GOLD};margin:12px 0 4px;">企业基础研究专报（末篇，第 {pos} 篇整合呈现）</p>')
+        pos_desc = f"第 {pos} 篇整合呈现" if horizon_features else f"末篇，第 {pos} 篇整合呈现"
+        rows.append(f'<p style="font-size:14px;font-weight:700;color:{GOLD};margin:12px 0 4px;">企业基础研究专报（{pos_desc}）</p>')
         for k, feat in enumerate(special_features, 1):
             rows.append(f'<p style="font-size:14px;line-height:1.6;color:{INK};margin:3px 0;">· {k}. {feat["title"]}</p>')
+    if horizon_features:
+        hpos = len(features) + 2 + (1 if special_features else 0)
+        rows.append(f'<p style="font-size:14px;font-weight:700;color:{TEAL};margin:12px 0 4px;">视野之外 · 认知拓展（压轴末篇，第 {hpos} 篇）</p>')
+        for feat in horizon_features:
+            rows.append(f'<p style="font-size:14px;line-height:1.6;color:{INK};margin:3px 0;">· {feat["title"]}</p>')
     if not rows:
         return ""
     return (
@@ -286,15 +405,38 @@ def parse_window_label(period: str) -> tuple[str, str]:
     return f"{y}-{int(m):02d}-{int(d1):02d}", label
 
 
-def main() -> int:
-    if len(sys.argv) != 3:
-        print(__doc__)
-        return 2
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="编排公众号多图文草稿包")
+    parser.add_argument("src", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--allow-missing-horizon", action="store_true", help="历史旧刊兼容开关：允许缺少《视野之外》文件")
+    args = parser.parse_args(argv)
     from playwright.sync_api import sync_playwright
 
-    src, out = Path(sys.argv[1]), Path(sys.argv[2])
+    src, out = args.src, args.out
     (out / "images").mkdir(parents=True, exist_ok=True)
-    date = re.match(r"\d{4}-\d{2}-\d{2}", src.name).group(0)
+    m_date = re.match(r"(\d{4}-\d{2}-\d{2})", src.name)
+    if not m_date:
+        raise SystemExit(f"主刊文件名须以 YYYY-MM-DD 开头：{src.name}")
+    date = m_date.group(1)
+
+    render_issue = _load_render_issue()
+    # 编排前先执行《视野之外》存在性与桌面守卫校验，阻断不合规草稿生成 draft_upload_approved=True
+    horizon = src.with_name(f"{date}_视野之外.md")
+    if not horizon.exists():
+        if date >= HORIZON_REQUIRED_SINCE and not args.allow_missing_horizon:
+            raise SystemExit(
+                f"缺少本期压轴栏目《视野之外》文件（{horizon.name}）："
+                "按 2026-12-23 起生效的新规程，每期须配备 1 篇《视野之外》压轴；如为历史旧刊回编请显式加 --allow-missing-horizon。"
+            )
+        horizon_features = []
+    else:
+        horizon_text = horizon.read_text(encoding="utf-8")
+        render_issue.build(horizon_text, horizon.parent, issue_date=date, src_name=horizon.name)
+        horizon_features = split_issue(horizon_text)["features"]
+        if len(horizon_features) != 1:
+            raise SystemExit(f"《视野之外》必须恰好包含 1 篇认知拓展，当前解析到 {len(horizon_features)} 篇。")
+
     issue = split_issue(src.read_text(encoding="utf-8"))
     window_start, label = parse_window_label(issue["period"])
     articles = []
@@ -305,12 +447,13 @@ def main() -> int:
         special_features = split_issue(special.read_text(encoding="utf-8"))["features"] if special.exists() else []
 
         # 1. 简报导读固定排在第 1 篇（头条），顶部自带「本期目录」
-        toc_html = build_toc_html(issue["features"], issue["briefs"], special_features)
+        toc_html = build_toc_html(issue["features"], issue["briefs"], special_features, horizon_features)
         brief_count = issue["briefs"].count('<span class="meta">')
-        special_note = f" · 另有企业基础研究专报{len(special_features)}篇（整合于末篇）" if special_features else ""
+        special_note = f" · 另有企业基础研究专报{len(special_features)}篇" if special_features else ""
+        horizon_note = " · 压轴《视野之外》1篇" if horizon_features else ""
         guide_md = (
             f'<p class="meta">{label} · 重点解读{len(issue["features"])}篇 · '
-            f'简讯{brief_count}则{special_note}</p>\n\n'
+            f'简讯{brief_count}则{special_note}{horizon_note}</p>\n\n'
             f'{toc_html}\n\n{issue["lead"]}\n\n## 本期要点\n{issue["points"]}\n\n## 简讯\n{issue["briefs"]}'
         )
         _, guide_urls = first_source(issue["briefs"])
@@ -322,22 +465,20 @@ def main() -> int:
 
         # 2. 中间依次排各篇重点解读
         for i, feat in enumerate(issue["features"], 2):
-            source, urls = first_source(feat["body"])
+            source, urls = first_source(feat["body"], require_origin=True)
             html, imgs = to_wechat_html(feat["body"], src.parent, out, f"{i:02d}", page)
             articles.append({"slug": f"feature-{i:02d}", "kind": "feature", "title": feat["title"],
                              "html": html, "images": imgs, "source_url": source, "content_source_url": source,
                              "source_urls": urls,
                              **feature_cover(page, out, i, feat["title"], imgs)})
 
-        # 3. 企业基础研究专报整合成 1 篇固定放在最后
+        # 3. 企业基础研究专报整合成 1 篇（置于压轴《视野之外》之前）
         if special_features:
             if len(special_features) == 1:
                 feat = special_features[0]
-                source, urls = first_source(feat["body"])
+                source, urls = first_source(feat["body"], require_origin=True)
                 html, imgs = to_wechat_html(feat["body"], special.parent, out, "j1", page)
-                br_title = f"企业基础研究｜{feat['title']}"
-                if len(br_title) > 32:
-                    br_title = br_title[:32]
+                br_title = feat["title"] if feat["title"].startswith("企业基础研究") else f"企业基础研究｜{feat['title']}"
                 articles.append({"slug": "basic-research", "kind": "feature", "title": br_title,
                                  "html": html, "images": imgs, "source_url": source, "content_source_url": source,
                                  "source_urls": urls, **feature_cover(page, out, 51, feat["title"], imgs)})
@@ -350,12 +491,10 @@ def main() -> int:
                     _, urls = first_source(feat["body"])
                     all_urls.extend(urls)
                     sub_html, sub_imgs = to_wechat_html(f"## {k}. {feat['title']}\n\n{feat['body']}", special.parent, out, f"j{k}", page)
-                    # 去掉子篇重复的 MASTHEAD 外壳，合并到同一篇里
                     inner = re.sub(r'^<section style="[^"]*">' + re.escape(MASTHEAD), "", sub_html)
                     inner = re.sub(r"</section>$", "", inner)
                     parts.append(inner)
                     all_imgs.extend(sub_imgs)
-                # 顶部概览用标准样式渲染
                 head_html, _ = to_wechat_html(parts[0], special.parent, out, "j0", page)
                 head_inner = re.sub(r'^<section style="[^"]*">' + re.escape(MASTHEAD), "", head_html)
                 head_inner = re.sub(r"</section>$", "", head_inner)
@@ -367,15 +506,36 @@ def main() -> int:
                                  "html": combined_html, "images": all_imgs, "source_url": "", "content_source_url": "",
                                  "source_urls": list(dict.fromkeys(all_urls)),
                                  **feature_cover(page, out, 51, f"企业基础研究专报（{len(special_features)}篇）", all_imgs)})
+
+        # 4. 《视野之外》固定排在全刊最后 1 篇压轴
+        if horizon_features:
+            feat = horizon_features[0]
+            source, urls = first_source(feat["body"], require_origin=True)
+            html, imgs = to_wechat_html(feat["body"], horizon.parent, out, "bh", page)
+            bh_title = feat["title"] if feat["title"].startswith("视野之外") else f"视野之外｜{feat['title']}"
+            articles.append({
+                "slug": "beyond-horizon",
+                "kind": "feature",
+                "title": bh_title,
+                "html": html,
+                "images": imgs,
+                "source_url": source,
+                "content_source_url": source,
+                "source_urls": urls,
+                **feature_cover(page, out, 91, feat["title"], imgs, kicker="这事有研究 · 视野之外"),
+            })
         browser.close()
     if len(articles) > 8:
-        raise SystemExit(f"公众号一次最多8篇，本期{len(articles)}篇：减少重点篇数，企业基础研究专报不减。")
+        raise SystemExit(f"公众号一次最多8篇，本期{len(articles)}篇：减少重点篇数，企业基础研究专报与《视野之外》不减。")
     reviewed, index_parts, manifest_articles = {}, [], []
     for n, art in enumerate(articles, 1):
         if len(art["title"]) > 32:
-            raise SystemExit(f"标题超过32字：{art['title']}")
-        if len(art["html"]) >= 20000:
-            raise SystemExit(f"正文超过公众号20000字符上限（{len(art['html'])}）：{art['title']}")
+            raise SystemExit(f"标题超过32字（请精简原题，禁止截断）：{art['title']}")
+        est_len = estimate_uploaded_html_length(art["html"], art["kind"], len(art["images"]))
+        if len(art["html"]) >= 20000 or est_len >= 20000:
+            raise SystemExit(
+                f"正文将超过公众号20000字符上限（当前 {len(art['html'])}，含链接与图片转换估算 {est_len}）：{art['title']}"
+            )
         name = f"{n:02d}-{art['slug']}.wechat.html"
         (out / name).write_text(art["html"], encoding="utf-8")
         for rel in [name, art["cover_file"], *art["images"]]:

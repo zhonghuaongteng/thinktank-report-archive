@@ -1,0 +1,26 @@
+# “视野之外”学习记录与认知边界演进台账
+# 每期周报归档时追加一条记录，用于：① 防止重复推荐同一报告或高度重合的核心原理；
+# ② 追踪各科技创新子域冷却周期（同 domain_id 至少间隔 4 期）；
+# ③ 结合读者可选反馈（feedback / quiz_mastery）动态调整下期 ZPD 难度档位（L1/L2/L3）。
+version: 1
+current_difficulty: L2
+entries:
+  - date: '2026-12-23'
+    title: 脑机接口通道翻倍，为何换不来有效信息吞吐同步翻倍？
+    institution: 美国兰德公司（RAND）
+    published_date: '2026-12-22'
+    url: https://www.rand.org/pubs/research_reports/RRA3874-1.html
+    domain_id: neuroengineering_medtech
+    domain_name: 神经工程、生物电子器件与先进医疗器械转化
+    difficulty: L2
+    core_principles:
+      - 颅骨与脑脊液容积传导的空间平滑混合构成欠定电磁逆问题（解非唯一性），丢失的空间细节无法仅靠扩大解码模型参数量唯一还原
+      - 皮层表面高密度微电极过密排布会引发局部电场采样重叠，且微电极尺寸缩小显著抬升双电层界面复阻抗并受电化学安全窗约束，促成记录小电极与刺激大电极分区设计
+      - 均质矩形截面细长梁绕宽轴面外弯曲刚度与厚度三次方成正比（I = w·t³/12），减薄降刚度可减轻脑组织微动损伤，却同步降低弱轴欧拉临界屈曲载荷并与防潮封装水汽阻隔寿命相掣肘
+    cross_disciplinary_anchor: 先进逻辑芯片背面供电（BSPD）将高密度微弱信号互连与宽厚低阻大电流供电网络分置晶圆正反两面的物理分流逻辑
+    quiz_topics:
+      - 容积传导空间混合与欠定逆问题解非唯一性判定
+      - 均质矩形细长微电极梁沿厚度方向弯曲刚度与弱轴欧拉屈曲载荷的三次方尺度律
+      - 电极—电解质界面复阻抗实部频带积分与热噪声计算条件判定
+    reader_feedback: ''
+    quiz_mastery: ''

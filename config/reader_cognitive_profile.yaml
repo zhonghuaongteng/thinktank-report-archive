@@ -1,0 +1,359 @@
+# 读者认知边界画像与“视野之外”最近发展区（ZPD）选材规则
+# 本文件供本地爬虫（audit_beyond_horizon.csv）、三路检索（GPT/Gemini）与正文写作（Claude）共同读取。
+# 规则原则：严格限定在“科技创新相关”领域内，主动跳出读者日常高频舒适区，结合历史学习记录动态调难度并防重。
+version: 1
+updated: '2026-12-23'
+
+reader_profile:
+  role: 上海科技智库研究员
+  strengths:
+    - 国际科技战略、主要经济体科技政策与产业竞争格局分析
+    - 科研资助制度、基金评审、科研组织模式与企业基础研究
+    - 人工智能与算力政策、半导体出口管制与产业链安全
+    - 核能科技情报体系、前沿科技扫描方法、AI4S 与区块链协作议题
+  goal: >
+    在保持“科技创新相关”大边界的前提下，每次主动探索一篇尚未系统掌握、
+    但经由适当脚手架引导和独立思考就能吃透底层原理的硬科技或跨学科创新深度报告，
+    通过真实案例、反问与跨学科联想持续拓展认知边界。
+
+scope_guard:
+  must_be_sti_related: true
+  allow_source_types:
+    - 工程院/科学院技术路线图与科学评估白皮书
+    - 国家实验室与权威专业研究机构深度定量报告
+    - 顶级跨学科科技智库与国际组织专题研究
+    - 揭示底层技术/科学演化机理的高影响力综述或实证研究
+  hard_exclusions:
+    - 与科技创新无关的纯人文社科、一般金融宏观或生活方式内容
+    - 单一商业企业的产品公关稿、常规功能发布或内部安全自评
+    - 面向公众或职场的一般性 AI 普及率与使用习惯调查
+    - 缺乏一手数据或底层机理的泛泛评论随笔
+
+# 已知舒适区：日常主刊与专报已高频覆盖，原则上不作“视野之外”主题，
+# 但非常适合作为“跨学科联想”的认知锚点，帮助迁移理解新领域。
+comfort_zone:
+  topics:
+    - 通用大模型训练/蒸馏/基准排行与 AI 算力/芯片地缘竞争
+    - 半导体出口管制与实体清单追踪
+    - 企业基础研究（已有独立《企业基础研究专报》无条件收入）
+    - 科研基金评审与资助机构常规改革（主刊核心门槛）
+    - 区块链/Web3/稳定币与 AI4S 常规动向
+  soft_suppress_terms:
+    - large language model
+    - large language models
+    - llm
+    - llms
+    - foundation model
+    - foundation models
+    - generative ai
+    - frontier ai
+    - ai compute
+    - ai chips
+    - chip export
+    - export controls
+    - export control
+    - entity list
+    - semiconductor export
+    - us-china tech
+    - ai safety
+    - ai governance
+    - chatbot
+    - corporate basic research
+    - 企业基础研究
+    - 出口管制
+    - 大模型
+    - 算力竞争
+    - 基金评审
+    - 科研资助
+
+# 时间窗口策略：优先近 30 天新发；缺乏够格素材时回溯近 6—12 个月顶级深度报告（严格双重去重）。
+time_window:
+  preferred_days: 30
+  fallback_months: 12
+  domain_cooldown_issues: 4
+
+# 维果茨基“最近发展区（ZPD）”动态难度三档
+difficulty:
+  default_level: L2
+  levels:
+    L1:
+      label: 机制直觉与物理/工程约束入门
+      guidance: >
+        面向读者几乎未系统接触过的硬科技赛道，重点讲清第一性原理、核心物理/生物/工程瓶颈、
+        关键量化指标与主流路线权衡，多用直观类比与读者熟悉领域的结构对照。
+    L2:
+      label: 定量机理与跨学科系统耦合
+      guidance: >
+        在第一性原理之上，深入拆解实验/工程放大规律、成本学习曲线或技术-制度耦合机制，
+        用具体定量数据、反直觉案例与反问引导读者自主推导因果链。
+    L3:
+      label: 复杂系统、前沿范式与反直觉方法论
+      guidance: >
+        聚焦多因素非线性演化、技术锁定与路径突破、或挑战常规科技政策直觉的前沿跨学科方法，
+        要求读者能区分近似机制、识别隐含边界条件并做反向验证。
+  adaptation_rules:
+    - 首次及无反馈时采用 L2，优先选择定量证据扎实、与读者已知框架能建立强跨学科映射的报告。
+    - 若 state/beyond_horizon_log.yaml 中 reader_feedback 为“偏浅”或连续两期 quiz_mastery 为“3/3”，下期升档（最高 L3）或切入更底层机理。
+    - 若 reader_feedback 为“偏深”，下期降档至 L1，增强概念脚手架与类比过渡。
+    - 同一 domain_id 至少间隔 4 个不同刊期再选，除非读者明确要求深入追踪。
+
+# 最近发展区（ZPD）候选科技创新拓展域（严格在科技创新之内、日常舒适区之外）
+zpd_domains:
+  - id: grid_energy_storage
+    name: 电网物理约束、长时储能与新型电力系统工程
+    why_zpd: 读过 AI 数据中心缺电与变压器短缺的宏观政策，但对构网型逆变器、惯量稳定、长时储能电化学与热力学边界尚少系统拆解。
+    aliases:
+      - long-duration energy storage
+      - grid-forming
+      - power electronics
+      - pumped hydro
+      - enhanced geothermal
+      - geothermal energy
+      - solid-state battery
+      - electrochemistry
+      - sodium-ion
+      - iron-air
+      - transmission congestion
+      - grid inertia
+      - hvdc
+      - 长时储能
+      - 构网型
+      - 电力电子
+      - 增强型地热
+      - 固态电池
+      - 电网惯量
+    anchor_sources: [nlr, breakthrough-institute, iea, acatech, raeng]
+
+  - id: biomanufacturing_synbio
+    name: 工程生物学、生物制造规模化放大与生命底层工具
+    why_zpd: 熟悉生物医药政策，但对发酵放大失真、无细胞合成、生物铸造厂自动化、代谢通量与下游分离纯化成本结构较少深究。
+    aliases:
+      - biomanufacturing
+      - synthetic biology
+      - engineering biology
+      - biofoundry
+      - precision fermentation
+      - industrial fermentation
+      - bioreactor fermentation
+      - bioprocess
+      - cell-free
+      - metabolic engineering
+      - protein engineering
+      - gene editing
+      - crispr
+      - organoids
+      - bioeconomy
+      - 合成生物学
+      - 工程生物学
+      - 生物制造
+      - 发酵放大
+      - 生物铸造厂
+      - 类器官
+    anchor_sources: [ebrc, easac, nasem, uk-aria, sprind]
+
+  - id: advanced_materials_chemistry
+    name: 先进材料物理化学、关键矿物工艺替代与光子学
+    why_zpd: 熟悉关键矿产贸易与半导体供应链，但对材料替代的热力学代价、催化机理、超材料、宽禁带半导体与光子集成物理较少系统理解。
+    aliases:
+      - metamaterials
+      - superconductor
+      - superconductivity
+      - solid electrolyte
+      - electrocatalysis
+      - photocatalysis
+      - industrial catalysis
+      - catalytic material
+      - rare earth
+      - critical mineral
+      - photonics
+      - silicon photonics
+      - wide-bandgap
+      - silicon carbide
+      - gallium nitride
+      - carbon capture
+      - metal-organic framework
+      - 超材料
+      - 超导
+      - 催化剂
+      - 稀土替代
+      - 硅光
+      - 宽禁带
+    anchor_sources: [acatech, fraunhofer-isi, jst-crds, nist, easac]
+
+  - id: space_earth_observation
+    name: 商业航天工程经济、轨道基础设施与对地观测
+    why_zpd: 较少日常追踪卫星星座经济性、合成孔径雷达、在轨服务与制造、空间碎片动力学与星地通信链路约束。
+    aliases:
+      - satellite constellation
+      - earth observation
+      - synthetic aperture radar
+      - in-orbit servicing
+      - launch economics
+      - space debris
+      - orbital mechanics
+      - space policy
+      - commercial space
+      - lunar infrastructure
+      - cislunar
+      - remote sensing
+      - 对地观测
+      - 合成孔径雷达
+      - 在轨服务
+      - 空间碎片
+      - 商业航天
+      - 卫星星座
+    anchor_sources: [espi, eu-jrc, nasem, rand]
+
+  - id: metrology_instruments_nqi
+    name: 精密计量、高端科学仪器与国家质量基础设施
+    why_zpd: 科研评价常聚焦论文和经费，但底层科学进步高度依赖原子钟、量子传感、同步辐射、冷冻电镜、标准物质与计量校准链。
+    aliases:
+      - metrology
+      - metrology calibration
+      - instrument calibration
+      - atomic clock
+      - quantum sensing
+      - quantum sensor
+      - interferometry
+      - cryo-em
+      - electron microscopy
+      - synchrotron
+      - reference material
+      - conformity assessment
+      - quality infrastructure
+      - scientific instruments
+      - 精密计量
+      - 原子钟
+      - 量子传感
+      - 科学仪器
+      - 冷冻电镜
+      - 同步辐射
+      - 质量基础设施
+    anchor_sources: [nist, raeng, eu-jrc, jst-crds, acatech]
+
+  - id: industrial_software_verification
+    name: 工业软件底层算法、多物理场仿真与形式化验证
+    why_zpd: 熟悉软件与 AI 产业宏观讨论，但对有限元/多物理场求解器、CAD 几何内核、形式化证明与高可靠嵌入式系统工程机理较少系统阅读。
+    aliases:
+      - formal verification
+      - formal methods
+      - theorem proving
+      - multiphysics
+      - finite element
+      - digital twin
+      - cyber-physical
+      - real-time control
+      - robotics control
+      - industrial software
+      - 形式化验证
+      - 多物理场仿真
+      - 有限元
+      - 工业软件
+      - 信息物理系统
+    anchor_sources: [acatech, fraunhofer-isi, darpa, nist, eu-stoa]
+
+  - id: neuroengineering_medtech
+    name: 神经工程、生物电子器件与先进医疗器械转化
+    why_zpd: 关注前沿交叉科技，但对神经接口电极材料/生物相容性、医学影像物理、微流控芯片与临床工程验证瓶颈了解较浅。
+    aliases:
+      - brain-computer interface
+      - neural interface
+      - neurotechnology
+      - bioelectronics
+      - surgical robotics
+      - medical imaging
+      - microfluidics
+      - lab-on-a-chip
+      - neuromodulation
+      - 脑机接口
+      - 神经工程
+      - 生物电子
+      - 微流控
+      - 手术机器人
+    anchor_sources: [rathenau, eu-stoa, nasem, uk-aria, sprind]
+
+  - id: nuclear_fusion_engineering
+    name: 先进核能工程经济、燃料循环与聚变材料工程
+    why_zpd: 正在做核能情报体系工作，适合向更底层的反应堆热工水力、HALEU 燃料供应链、氚自持与第一壁材料辐照损伤等硬工程原理延展。
+    aliases:
+      - small modular reactor
+      - molten salt reactor
+      - high-temperature gas
+      - tritium breeding
+      - plasma-facing
+      - nuclear fuel cycle
+      - haleu
+      - spent fuel
+      - fusion energy
+      - fusion power
+      - tokamak
+      - stellarator
+      - 小型模块化反应堆
+      - 熔盐堆
+      - 氚增殖
+      - 核燃料循环
+      - 聚变材料
+      - 仿星器
+    anchor_sources: [oecd-nea, breakthrough-institute, iea, easac, raeng]
+
+  - id: complex_systems_tech_evolution
+    name: 复杂系统科学、技术演化规律与创新动力学
+    why_zpd: 智库分析偏线性外推与政策对比，引入复杂自适应系统、赖特定律学习曲线、组合创新与网络相变视角能显著升级方法论。
+    aliases:
+      - complex systems
+      - complex adaptive systems
+      - technological evolution
+      - wright's law
+      - technology learning curve
+      - combinatorial innovation
+      - technology scaling law
+      - climate tipping point
+      - technological tipping point
+      - complexity economics
+      - scientometrics
+      - 复杂系统
+      - 技术演化
+      - 赖特定律
+      - 组合创新
+      - 复杂经济学
+    anchor_sources: [sfi, rori, nesta, mit-futuretech, wipo]
+
+  - id: ocean_climate_agritech
+    name: 深海探测、气候工程技术与现代农业生物技术
+    why_zpd: 属于典型“平时极少看、但背后藏着重大工程瓶颈与战略技术竞争”的硬科技盲区。
+    aliases:
+      - deep-sea
+      - ocean observation
+      - autonomous underwater
+      - direct air capture
+      - carbon removal
+      - precision agriculture
+      - nitrogen fixation
+      - photosynthesis
+      - solar radiation
+      - marine carbon
+      - 深海探测
+      - 直接空气捕集
+      - 碳移除
+      - 生物固氮
+      - 精准农业
+    anchor_sources: [easac, nasem, nlr, breakthrough-institute, eu-jrc, uk-aria]
+
+# 完善后的“视野之外”核心写作指令（由主控注入 write_beyond_horizon_prompt.md 交 Claude Opus 5.5 执笔）
+writing_prompt_blueprint: |
+  请基于读者的认知边界画像（config/reader_cognitive_profile.yaml），结合维果茨基的「最近发展区（ZPD）」理论，
+  围绕本期选定的一手科技创新深度报告撰写一篇《视野之外》拓展解读。要求如下：
+  1. 边界与难度：严守“视野之外，但在科技创新之内”，聚焦读者尚未系统掌握、但经由适当引导与独立思考就能吃透的底层科学/工程/演化原理；
+     按本期设定的 ZPD 难度档位（L1/L2/L3）动态把控抽象程度与定量深度，不居高临下灌输，也不流于浅层科普。
+  2. 引导式深度拆解：通过真实一手案例、关键节点上的递进反问（先抛直觉误区或两难矛盾再揭晓机理）以及跨学科联想
+     （将新领域的底层机制映射到读者熟悉的科技政策、半导体/AI、科研组织或产业演化问题上），引导读者主动思考并内化原理。
+  3. 真实可核实的来源与链接：文中所有关键数据、事实、工程参数与跨学科对照案例，均须来自主控核实过的一手报告或权威公开文献，
+     并在正文中与文末「参考来源」小节附上真实、可核实的机构名称、发布日期与完整原始链接（严禁编造文献或链接，至少 2 条有效 http/https 来源）。
+  4. 历史去重：对照 state/beyond_horizon_log.yaml 与主刊已收清单，绝不重复推荐已分享过的报告或高度重合的核心原理；
+     若与往期某篇形成递进衔接，可一句点明关联。
+  5. 视觉图解：配 1 个核心机理图解块（<div class="explain">，白话结论≤30字、1张手绘机理/跨学科类比图、3至5条要点每条≤60字）
+     及 1 至 2 幅正文难点插画（<figure class="scene">），图画帮读者理解抽象机制而非复述文字。
+  6. 三个具体、可回答且非开放性的原理检验题：文末放入 <div class="quiz">，提出恰好 3 道具体、有明确判定标准、非开放性的问题
+     （例如：给定反事实条件判断结果变化、辨析两个易混机制的因果差异、识别某项技术放大的核心物理/经济瓶颈；
+     严禁使用“你怎么看”“有何启示”“应该如何发展”一类开放式空泛提问），并在 <details class="quiz-answers"> 中附上对应的 3 条精炼核对要点，
+     供电脑版折叠自测与公众号文末隔空核对。

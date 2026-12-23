@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import calendar
 import csv
 from collections import defaultdict
 from datetime import date, timedelta
@@ -7,6 +8,11 @@ from pathlib import Path
 
 from .models import ArticleCandidate, Institution
 from .interests import ResearchInterest, match_research_interests
+from .beyond_horizon import (
+    CognitiveProfile,
+    LearningLog,
+    evaluate_beyond_horizon_candidate,
+)
 
 
 AUDIT_FIELDS = [
@@ -136,3 +142,112 @@ def write_editorial_review_queue(
                 "；".join(dict.fromkeys(alias for _, hits in matches for alias in hits)),
                 "待原文复核" if precise_date else "待核首次发布日期", ""])))
     return path
+
+
+def _subtract_months(current: date, months: int) -> date:
+    total = current.year * 12 + (current.month - 1) - max(1, months)
+    year, month_zero = divmod(total, 12)
+    month = month_zero + 1
+    day = min(current.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def write_beyond_horizon_queue(
+    path: str | Path,
+    candidates: list[ArticleCandidate],
+    run_date: str,
+    profile: CognitiveProfile,
+    interests: list[ResearchInterest] | None = None,
+    learning_log: LearningLog | None = None,
+    archived_urls: set[str] | None = None,
+    lookback_days: int | None = None,
+) -> tuple[Path, int]:
+    """Export S&T-related candidates outside the reader's comfort zone for ZPD selection."""
+    current = date.fromisoformat(run_date)
+    fallback_start = (
+        current - timedelta(days=max(1, lookback_days) - 1)
+        if lookback_days is not None
+        else _subtract_months(current, profile.fallback_months)
+    )
+    target_diff = learning_log.recommended_difficulty(profile.default_difficulty) if learning_log else profile.default_difficulty
+    fields = [
+        "ZPD排序分",
+        "建议难度",
+        "窗口分档",
+        "机构slug",
+        "标题",
+        "URL",
+        "发布日期",
+        "原始优先级",
+        "所属ZPD拓展域",
+        "命中ZPD词",
+        "冷却状态",
+        "详情状态",
+        "PDF线索",
+        "公开摘要",
+        "推荐理由",
+    ]
+    ranked: list[tuple[tuple, list[str]]] = []
+    for item in candidates:
+        match = evaluate_beyond_horizon_candidate(
+            item,
+            profile,
+            interests=interests,
+            learning_log=learning_log,
+            archived_urls=archived_urls,
+        )
+        if not match.eligible:
+            continue
+        pub_raw = item.published_date if isinstance(item.published_date, str) else ""
+        try:
+            published = date.fromisoformat(pub_raw[:10])
+            precise_date = True
+        except ValueError:
+            published = None
+            precise_date = False
+        if precise_date and published is not None:
+            if published > current or published < fallback_start:
+                continue
+            is_preferred = _within_window(pub_raw, current, profile.preferred_days)
+            window_bucket = f"优先窗口（近{profile.preferred_days}天）" if is_preferred else f"回溯窗口（近{profile.fallback_months}个月）"
+        else:
+            is_preferred = False
+            window_bucket = "待核首次发布日期"
+
+        sort_key = (
+            1 if not match.in_cooldown else 0,
+            1 if is_preferred else 0,
+            match.zpd_score,
+            pub_raw,
+            item.institution_slug,
+            item.title or "",
+        )
+        summary_str = item.summary[:800] if isinstance(item.summary, str) else ""
+        row = [
+            str(match.zpd_score),
+            target_diff,
+            window_bucket,
+            item.institution_slug,
+            item.title or "",
+            item.url or "",
+            pub_raw,
+            item.priority,
+            "；".join(dom.name for dom in match.matched_domains),
+            "；".join(match.matched_aliases[:6]),
+            f"冷却期内（近{profile.domain_cooldown_issues}期已推同域）" if match.in_cooldown else "可选",
+            item.fetch_status,
+            item.pdf_url or "",
+            summary_str,
+            match.reason,
+        ]
+        ranked.append((sort_key, row))
+
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(fields)
+        for _, row in ranked:
+            writer.writerow(row)
+    return path, len(ranked)
