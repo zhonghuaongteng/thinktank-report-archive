@@ -2,7 +2,7 @@
 
 每期运行后更新（每周三、周日各一期）。完整抓取后先把零候选的来源单独重跑一次，排除中途断网。同一来源连续两期零候选或受阻就登记并排查：能修的改入口；网站失效、浏览器也无法通过验证或内容与研究关注无关的，把 batch 改为 3 移出本地高频抓取，并在 notes 写明原因；高价值受阻源留在 GPT 机构普查与 Gemini 雷达兜底，同时补充同类议题的权威来源。不经代理或其他方式绕过网站对本机的封锁。修好后删除对应行。
 
-最近一次全量核对：2026-12-23。74 个 Batch 1 高频来源（含 6 家新增跨学科硬科技源）按单机构并发执行并对首轮 3 个零候选来源（`nasem`、`sipri`、`sprind`）逐个单独重跑一次：74 家全数写入 `audit.csv`（71 家有候选，累计候选 904 条、近 7 日 227 条，详情成功 873 条、失败 16 条，同步生成 `audit_editorial_review.csv` 303 条与 `audit_beyond_horizon.csv` 112 条；上期零候选的 `nistep` 本期已恢复抓回 13 条候选，最终零候选 3 个：`nasem`、`sipri`、`sprind`）；另补跑 3 家 Batch 2 来源（`ada-lovelace` 与 `govai` 各抓回 6 条，`interface` 列表页返回 0 条），并同步由 `codex-research` 机构普查与主控全网雷达全量兜底。2026-12-23 批 8 家新增跨学科来源已于本期完成过去三个月回查。
+最近一次全量核对：2026-12-27。74 个 Batch 1 高频来源按单机构并发执行并对首轮零候选/超时来源逐个单独重跑一次：74 家全数写入 `audit.csv`（62 家有候选，累计候选 740 条、近 7 日 199 条，详情成功 728 条、失败 6 条，同步生成 `audit_editorial_review.csv` 250 条与 `audit_beyond_horizon.csv` 85 条；上期零候选的 `sipri` 本期已恢复有候选，最终零候选/超时 12 家：`nasem` 连续六期 403、`sprind` 连续两期零候选、`acatech` 连接失败，以及 `cnas-tech`、`cset`、`csis`、`fraunhofer-isi`、`germany-bmftr`、`jst-crds`、`nbr`、`oecd-sti`、`scsp` 单源无头浏览器逾 120 秒超时）；另补跑 3 家 Batch 2 来源（`ada-lovelace` 与 `govai` 有候选，`interface` 列表页为 0 条）。因本机 Codex CLI 报远端路由发现失败且内置 `Claude Opus 5.5 (High)` 周额度耗尽，本期按全局规则启用 `--via-agy` 备用通道（`Gemini 4 Neon (XHigh)`）完成机构普查、选题挑刺与全文事实严审，并配合主控全网深度雷达全量兜底。
 
 ## 待回查的新增来源
 
@@ -16,14 +16,21 @@
 |---|---|---|---|
 | oecd-sti | 详情页与单篇页易被人机验证拦截 | 论文系列页可读，单篇页连浏览器也被拦 | 由 GPT、Gemini 检索补原文；评估改用出版物 PDF 直链 |
 | nbr | 原文页人机验证拦截 | 网站反爬限制 | 同上 |
-| nasem | 2026-12-06 至 12-23 连续五期零候选 | 网站经 Akamai 防护，脚本请求与单篇章节页返回 403，网页可读新闻发布稿 | 评估调入 batch 3，由 GPT、Gemini 兜底（本期 NASEM 29296 号报告记入未读重要发布） |
-| sipri / sprind | 2026-12-23 首轮与单机构重跑均为零候选（首次） | 近期无新增落入抓取选择器或列表加载波动 | 下期继续观察，若连续两期零候选则排查对应机构配置 |
-| eu-jrc（文献仓储） | `joint-research-centre.ec.europa.eu` 新闻列表抓取正常（10 条），但 `publications.jrc.ec.europa.eu` 文献仓储于 12-23 处于系统维护 | 官方仓储假期维护，单篇 PDF 暂不可下载 | 待仓储恢复后回查 `JRC148840` 与 `JRC149159` 原文 |
+| nasem | 2026-12-06 至 12-27 连续六期零候选 | 网站经 Akamai 防护，脚本请求与单篇章节页返回 403，网页可读新闻发布稿 | 评估调入 batch 3，由机构普查与全网雷达每期兜底 |
+| sprind | 2026-12-23 与 12-27 连续两期首轮及单跑均为零候选（`sipri` 已于 12-27 恢复） | 德文/英文新闻列表选择器与前端渲染结构变化或近期无匹配链接 | 下期核查 `sprind.yaml` 列表入口与链接路径规则 |
+| acatech | 2026-12-27 首轮与单跑报 `ConnectError` 返回零候选（首次） | 圣诞假期前后站点连接波动 | 下期继续观察，若连续两期失败则核查域名与证书连通性 |
+| eu-jrc（文献仓储） | `joint-research-centre.ec.europa.eu` 新闻列表抓取正常，但 `publications.jrc.ec.europa.eu` 仓储至 12-27 仍处假期维护 | 仓储主站维护，但欧盟出版局官方 Cellar（`data.europa.eu/doi/...` / `op.europa.eu`）可正常获取原版 PDF | 已通过欧盟出版局 Cellar 救回 `JRC148840`（95 页）与 `JRC149159`（44 页）全文并刊发；后续遇 JRC 仓储维护优先走欧盟出版局 DOI 落地页 |
 | bruegel | 2026-12-17 抓取评论文章正文字段受阻，12-20 与 12-23 各抓回 10 条候选（12-23 详情成功 9、失败 1） | 政策简报 PDF 直链可读，部分评论页访问受限 | 后续排查评论页权限与日期解析 |
 | rhodium / nti | 2026-12-17 新增实测静态与无头浏览器均被 403/反爬拦截 | 网站防火墙屏蔽本机抓取 | 已设为 batch 3，由 GPT 机构普查与 Gemini 全网雷达每期兜底覆盖 |
 | ebrc / oecd-nea | 2026-12-23 新增实测网页受 Cloudflare 403 拦截（EBRC 公开 RSS 多为招聘信息） | 网站防火墙屏蔽本机抓取 | 已设为 batch 3，由 GPT 机构普查与 Gemini 雷达兜底（本期已通过 PDF 直链提取核实 OECD-NEA 第 7761 号 84 页报告全文） |
 | interface | 2026-12-17 并发超时，12-20 与 12-23 单跑列表页为 0 条（`ada-lovelace`、`govai` 各抓回 6 条） | 列表入口返回异常或结构变化 | 排查 `interface.yaml` 列表地址，期间由 GPT 普查补齐 |
 | dealroom | 列表抓取正常（10 条），部分生态报告全文设商业登记表单 | 机构报告设商业登记墙 | 遇无公开全文的重点报告按规程记入“未能读到原文的重要发布” |
+
+## 2026-12-27 周报运行
+
+- 全量抓取（单机构并发 + 零候选/超时逐家重跑）：74 家 Batch 1 高频源全数写入 `audit.csv`（62 家有候选，累计候选 740 条、近 7 日 199 条，详情成功 728 条、失败 6 条，同步生成 `audit_editorial_review.csv` 250 条与跨学科硬科技队列 `audit_beyond_horizon.csv` 85 条）；上期首次零候选的 `sipri` 本期恢复正常抓回候选；`nasem` 连续六期 403、`sprind` 连续两期零候选（已登记排查）、`acatech` 首次 `ConnectError`，另有 9 家（`cnas-tech`、`cset`、`csis`、`fraunhofer-isi`、`germany-bmftr`、`jst-crds`、`nbr`、`oecd-sti`、`scsp`）本地单源无头浏览器逾 120 秒超时，均已由机构普查与主控全网雷达逐家兜底覆盖；Epoch AI 新增 `/latest/` 栏目路径（如 Rubin 算力测算页），后续可评估并入 `epoch-ai.yaml`。
+- 通道降级与三路协同：因本机 Codex CLI 报 `workspace routing discovery failed` 且内置 `Claude Opus 5.5 (High)` 额度组为 0%（至 12-28 重置），按 `GEMINI.md` 备用规则由 `--via-agy`（`Gemini 4 Neon (XHigh)`）独立执行机构普查、选题挑刺（`selection_review.out`）与全量逐句事实严审（`factcheck.out`），主控 `Gemini 4 Carbon (High)` 精读全部一手原文并执笔主刊 3 篇重点（日本令和 9 年度当初预算案与 99 页《日本成长战略执行计划》、欧盟 JRC `JRC148840` 水电解槽与氢能 95 页报告、美国能源部 `10 CFR Part 964` 主干电网涉外软硬件审查 106 页拟议规则）、10 则简讯（含唯一 1 则工作论文 NBER `w36163`）、《企业基础研究专报》2 篇（京都大学×日立 `AI4LEC` 材料平台、法国 ANR×ICCF×特瑞堡 `LabCom SUNRISE` 橡胶老化联合实验室）及压轴《视野之外》1 篇（欧盟 JRC `JRC149159` 量子对地观测 44 页报告 + Carraz 2014 / Geiger 2020 星载冷原子重力梯度仪原理，子域 `metrology_instruments_nqi`，ZPD 难度 `L2`）。
+- 未读报告清零与补救：上期因 `publications.jrc.ec.europa.eu` 维护未能获取全文的 `JRC148840` 与 `JRC149159`，本期均通过欧盟出版局官方 Cellar（`data.europa.eu/doi/10.2760/4405111` 与 `10.2760/5965333`）成功下载完整官方 PDF 并刊发；本期无新增“未能读到原文的重要发布”。
 
 ## 2026-12-23 周报运行
 
